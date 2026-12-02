@@ -4,7 +4,7 @@ Repo path: `steanlab/badge437` (public).
 
 Own firmware and a web control page for a **4.37" electronic shelf label on a Telink TLSR8258**: a tag with a 480 x 176 pixel black / white / red / yellow e-paper panel, a Telink TLSR8258 Bluetooth LE module, an RGB LED and an NFC chip. The firmware replaces the original one and turns the tag into a small picture frame / badge that you control from a phone or a PC.
 
-**Release 0.9l (2 December 2026)**: [`firmware/n437_0.9l.bin`](firmware/n437_0.9l.bin) (0.9k, 0.9j, 0.9f, 0.9e, 0.9d and 0.9a stay in the same folder. Adds an unattended demo tour, command `50`. **Not yet tested on a tag**, see the notes), notes in [`firmware/RELEASE_NOTES.md`](firmware/RELEASE_NOTES.md). Control page: <https://steanlab.github.io/badge437/> (Chrome or Edge, Android or desktop, Web Bluetooth).
+**Release 0.9n (2 December 2026)**: [`firmware/n437_0.9n.bin`](firmware/n437_0.9n.bin) (previous releases stay in the same folder. Fixes the unattended demo tour sleep/retention bug, hardware info render speed and missing font glyphs, restores the Truchet / XOR-moire / UEIT test-card patterns, and reopens the BLE window after a tour), notes in [`firmware/RELEASE_NOTES.md`](firmware/RELEASE_NOTES.md). Control page: <https://steanlab.github.io/badge437/> (Chrome or Edge, Android or desktop, Web Bluetooth).
 
 Unofficial: not affiliated with Hanshow, Telink, OpenDisplay or OpenEPaperLink. **Flashing replaces the original firmware of your tag and needs a programmer wire. Use it at your own risk, no warranty.** Tested so far on **one** tag.
 
@@ -14,7 +14,7 @@ A tag comes with the original firmware, and **it cannot be updated over Bluetoot
 
 | Stage | How | When |
 |---|---|---|
-| **1. First installation** | **With a programmer wire (Telink SWS: an RP2040 bridge, one 1 kOhm resistor and five wires to pads on the board, wiring, photo and commands in the guide), once.** You back up the original flash of your tag first, then write `firmware/n437_0.9l.bin`. See the [user guide](docs/USER_GUIDE.md), sections 0 and 1 | once per tag. **There is no way around it**: without a programmer the tag stays original |
+| **1. First installation** | **With a programmer wire (Telink SWS: an RP2040 bridge, one 1 kOhm resistor and five wires to pads on the board, wiring, photo and commands in the guide), once.** You back up the original flash of your tag first, then write `firmware/n437_0.9n.bin`. See the [user guide](docs/USER_GUIDE.md), sections 0 and 1 | once per tag. **There is no way around it**: without a programmer the tag stays original |
 | **2. Everything afterwards** | **Over Bluetooth from the page**: pictures, settings and **firmware updates (OTA)**, no wires needed | every later change. OTA needs firmware 0.9 or later already running on the tag |
 
 So: if you do not have (or do not want to build) a programmer, this project is not for you yet. If you do, do stage 1 once and forget the wire.
@@ -43,13 +43,13 @@ So: if you do not have (or do not want to build) a programmer, this project is n
 | File | For whom |
 |---|---|
 | [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md), [`docs/USER_GUIDE.ru.md`](docs/USER_GUIDE.ru.md) | users: flash, first start, page, modes, LED, NFC, slideshow, OTA, problems |
-| [`firmware/RELEASE_NOTES.md`](firmware/RELEASE_NOTES.md) | what is in 0.9l, what was tested on a tag, history |
+| [`firmware/RELEASE_NOTES.md`](firmware/RELEASE_NOTES.md) | what is in 0.9n, what was tested on a tag, history |
 | [`docs/HARDWARE.md`](docs/HARDWARE.md) | for those who want to write their own firmware: the tag (MCU, pins, flash map and what must never be written, panel basics, NFC, LED, power, Telink pitfalls), but **not** the panel drive recipe |
 | [`docs/PROTOCOL.md`](docs/PROTOCOL.md) | Bluetooth commands of the firmware, OpenDisplay subset, basic slot and image formats |
 
 ## Safety notes
 
-No authentication: in standalone mode anyone near the tag can connect during an open window (after power-up or a tap) and change pictures, settings and even upload firmware, so keep the windows short and use standalone mode for a tag in a public place. The tag's battery cell is probably a non-rechargeable lithium cell (see the hardware notes), so never charge it. A faulty OTA image that starts running is rolled back by the tag itself, but an image broken before its own start code runs, or one that hangs during initialisation, needs the programmer to recover. 0.9l has not been run on a tag yet (built clean against the project's toolchain, see the release notes), so keep the programmer handy for this update, as for any firmware update.
+No authentication: in standalone mode anyone near the tag can connect during an open window (after power-up or a tap) and change pictures, settings and even upload firmware, so keep the windows short and use standalone mode for a tag in a public place. The tag's battery cell is probably a non-rechargeable lithium cell (see the hardware notes), so never charge it. A faulty OTA image that starts running is rolled back by the tag itself, but an image broken before its own start code runs, or one that hangs during initialisation, needs the programmer to recover. 0.9n has not been run on a tag yet, so keep the programmer handy for this update, as for any firmware update.
 
 ## What is published here, and what is not
 
