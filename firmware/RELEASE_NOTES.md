@@ -1,3 +1,12 @@
+# n437 firmware 0.9n: release notes
+
+File: `firmware/n437_0.9n.bin` (114316 bytes), SHA-256 `7d4024f024636eff6ceba3870533a3e61ba5ea97bae7e780952d5549fcf45637`.
+
+* Fixed demo tour (`50`) exiting into BLE deep-retention sleep during the 10 s pause and between stages.
+* Restored Truchet maze (pattern B), XOR moire (pattern F), and 176 px UEIT TV test card.
+* Cached Hardware info screen values (removes ~48 s flash CRC overhead) and added `: / = ?` glyphs.
+* Reopens the BLE window after a demo tour finishes.
+
 # n437 firmware 0.9m: release notes
 
 Repo path: `steanlab/badge437` (public) → `firmware/RELEASE_NOTES.md`. Release date: 2 December 2026. The previous releases, 0.9l, 0.9k (`firmware/n437_0.9k.bin`), 0.9j, 0.9f, 0.9e, 0.9d and 0.9a, stay in the repository.
