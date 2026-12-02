@@ -770,4 +770,553 @@ async function link(){
   const svc = await srv.getPrimaryService(SVC);
   chr = await svc.getCharacteristic(CHR);
   chr.addEventListener("characteristicvaluechanged", onNotify);
-  await c
+  await chr.startNotifications();
+  setState(true, "подключено: ", dev.name);
+  add(T("[подключено к ") + dev.name + "]", "sys");
+  fwInfo = null; renderFw();
+  send("02").catch(() => {});
+  setTimeout(() => { if (connected()) send("40").catch(() => {}); }, 500);
+  setTimeout(() => { if (connected()) send("4D").catch(() => {}); }, 1000);
+  setTimeout(() => { if (connected()) send("4B").catch(() => {}); }, 1500);
+  setTimeout(() => { if (!fwInfo){ fwInfo = {ver: "?", old: true}; renderFw(); } }, 4000);
+  winEnd = 0; idleKick();
+}
+
+let idleT = 0;
+function idleKick(){
+  clearTimeout(idleT); idleEnd = Date.now() + 5 * 60 * 1000;
+  idleT = setTimeout(() => {
+    if (!(dev && dev.gatt && dev.gatt.connected)) return;
+    if (upBusy){ idleKick(); return; }
+    add(T("[отключено страницей: 5 минут без действий (пока страница подключена, метка не спит и тратит батарею)]"), "sys");
+    dev.gatt.disconnect();
+  }, 5 * 60 * 1000);
+}
+["pointerdown", "keydown"].forEach(ev => document.addEventListener(ev, idleKick, true));
+
+async function send(s, strict){
+  idleKick();
+  if (!chr){ add(T("нет соединения"), "sys"); if (strict) throw new Error(T("нет соединения")); return; }
+  try{
+    const a = typeof s === "string" ? parseHex(s) : s;
+    add("→ " + hx(a), "tx");
+    if (chr.writeValueWithoutResponse) await chr.writeValueWithoutResponse(a); else await chr.writeValue(a);
+  }catch(e){ add(T("ошибка отправки: ") + e.message, "sys"); if (strict) throw e; }
+}
+
+function renderFw(){
+  const w = $("fwWarn");
+  let msg = "";
+  if (fwInfo){
+    const m = /^437-(\d+)\.(\d+)/.exec(fwInfo.ver);
+    if (!m || +m[1] === 0 && +m[2] < 5) msg = T("Прошивка метки ({0}) старше 0.5: слоты фиксированные и сжатие не поддерживается. Загрузка будет отключена, обновите прошивку.", fwInfo.ver);
+  }
+  { const v = fwNum(); $("modeCard").hidden = (v >= 0 && v < 70); $("demoCard").hidden = (v >= 0 && v < 102); }
+  const bad = fwInfo && fwInfo.wf === 0 ? T("Блок формы сигнала в метке повреждён (контрольная сумма не сходится): метка не сможет рисовать. Картинки загрузить можно, показать нельзя. Нужен ремонт программатором, см. руководство, раздел 8.") : "";
+  w.textContent = [msg, bad].filter(Boolean).join(" "); w.hidden = !(msg || bad);
+  renderOta();
+  renderFwNew();
+  renderDemo();
+  fwOk = !msg;
+  refreshUp();
+}
+function lineHook(t){
+  let m;
+  setTimeout(() => { if (window.__wizOn) renderWiz(); }, 0);
+  if ((m = /^STATUS fw (\S+)(?:.* wf=(\d))?/.exec(t))){ fwInfo = {ver: m[1], wf: m[2] === undefined ? -1 : +m[2]}; renderFw(); }
+  if ((m = /^STATE .* img=(\S)(?: tr=(\d+) tn=(\d+))?/.exec(t))){ curImg = m[1]; curTr = m[2] === undefined ? null : +m[2]; curTn = m[3] === undefined ? 0 : +m[3]; renderOta(); }
+  if (/^n437: done/.test(t) && drawTick) wizDrawn = true;
+  if (/^SS (on|off) every/.test(t)) ssKnown = true;
+  if (/^n437: (done|FAILED)/.test(t) && drawTick) drawEnd(T(/FAILED/.test(t) ? "Рисование не удалось." : "Нарисовано."));
+  if ((m = /^OTA STAGED (\S+) (\d+) bytes/.exec(t))){ otaStaged = m[1]; renderOta(); }
+  if ((m = /^OTA (DONE|HALF-DONE)/.exec(t))){ otaStaged = null; add(T("метка переключилась на новую прошивку и перезапускается: подключитесь снова (окно после включения питания)"), "sys"); renderOta(); }
+  if ((m = /^STATE mode=(\d) radio=(\d) wt=(\d+) wb=(\d+)/.exec(t)) || (m = /^SYS .* mode=(\d) wt=(\d+) wb=(\d+)/.exec(t))){
+    const w = m.length === 5 ? [m[3], m[4]] : [m[2], m[3]];
+    lastMode = m[1]; $("mMode").value = m[1]; $("mTap").value = w[0]; $("mBoot").value = w[1]; curWt = +w[0] || 60;
+  }
+  if ((m = /^SS (on|off) every=(\d+) mask=([0-9A-Fa-f]+) poll=(\d+) clean=(\d+)\/(\d+) last=(-?\d+) el=(\d+)(?: order=(\d))?/.exec(t))){
+    const ev = +m[2];
+    $("ssOn").checked = m[1] === "on";
+    if (ev >= 60 && ev % 60 === 0){ $("ssEvery").value = ev / 60; $("ssUnit").value = "60"; } else { $("ssEvery").value = ev; $("ssUnit").value = "1"; }
+    ssMaskV = parseInt(m[3], 16) & 0xFFFFFF; ssPoll = +m[4];
+    $("ssClean").value = m[5]; $("ssCleanMode").value = m[6] === "2" ? "2" : "1";
+    if (m[9] !== undefined) $("ssOrder").value = m[9];
+    renderSsMask();
+  }
+  if ((m = /^SYS .* sp=(\d)/.exec(t))) $("mSplash").checked = m[1] === "1";
+  if ((m = /^SPLASH (on|off)/.exec(t))) $("mSplash").checked = m[1] === "on";
+  if ((m = /^OD mode=(\d+) slot=(\d+) lut=([0-9A-Fa-f]+)/.exec(t))){
+    odCfg = {mode: +m[1], slot: +m[2], lut: m[3].toUpperCase()};
+    $("oMode").value = String(odCfg.mode); $("oLut").value = odCfg.lut; $("oSlot").value = String(odCfg.slot);
+  }
+  if ((m = /^slot (\d+): fmt (\d), (\d+) bytes, (\d+) sectors, crc=([0-9A-F]+)/.exec(t))) slotTmp.push({n: +m[1], fmt: +m[2], len: +m[3], sect: +m[4], crc: m[5]});
+  if ((m = /^slots: (\d+) used, (\d+) of (\d+) sectors free, largest run (\d+), max (\d+) slots/.exec(t))){
+    slots = slotTmp; slotTmp = [];
+    renderSlots({used: +m[1], free: +m[2], total: +m[3], big: +m[4], max: +m[5]});
+  }
+  if (!/^(UP |LINK |slot |OTA )/.test(t)) return;
+  upq.push(t);
+  if (upq.length > 200) upq.shift();
+  if (upw){ const w = upw; upw = null; w(); }
+}
+
+let lastSum = null;
+const FMT_NAME = ["без сжатия", "LZ", "LZ + строки", "8 цветов, без сжатия", "8 цветов, LZ", "8 цветов, LZ + строки"];
+let drawT = 0, drawTick = 0;
+function drawEnd(txt){ clearInterval(drawTick); drawTick = 0; $("drawInfo").textContent = txt || ""; }
+function drawCountdown(n){
+  drawEnd(); drawT = Date.now();
+  const upd = () => { const s = Math.round((Date.now() - drawT) / 1000); $("drawInfo").textContent = T("Метка рисует слайд {0}: прошло {1} с из примерно 30 (два прохода, панель мигает).", n, s); if (s > 150) drawEnd(); };
+  upd(); drawTick = setInterval(upd, 1000);
+}
+function renderSlots(sum){
+  renderSsMask();
+  const tb = $("slotRows");
+  tb.textContent = "";
+  if (!slots.length){ const tr = tb.insertRow(); const td = tr.insertCell(); td.colSpan = 5; td.innerHTML = "<small>" + T("слотов нет") + "</small>"; }
+  slots.sort((a, b) => a.n - b.n).forEach(s => {
+    const tr = tb.insertRow();
+    { const c0 = tr.insertCell(), th = getThumb(s.n, s.crc);
+      if (th){ const im = document.createElement("img"); im.src = th; im.width = 22; im.height = 60; im.style.verticalAlign = "middle"; im.style.marginRight = "6px"; im.style.border = "1px solid #8884"; c0.appendChild(im); }
+      c0.appendChild(document.createTextNode(String(s.n))); }
+    tr.insertCell().textContent = T(FMT_NAME[s.fmt]) || s.fmt;
+    tr.insertCell().textContent = (s.len / 1024).toFixed(1) + T(" КБ");
+    tr.insertCell().textContent = s.sect;
+    const td = tr.insertCell();
+    for (const [lbl, cmd, cls] of [["показать", 0x45, ""], ["проверить", 0x47, ""], ["стереть", 0x41, "danger"]]){
+      const b = document.createElement("button"); b.className = "sm " + cls; b.textContent = T(lbl);
+      b.onclick = async () => { await send(Uint8Array.from([cmd, s.n])); if (cmd === 0x45) drawCountdown(s.n); if (cmd === 0x41){ try{ localStorage.removeItem("thumb_" + s.n); }catch(e){} setTimeout(() => send("40"), 1500); } };
+      td.appendChild(b); td.appendChild(document.createTextNode(" "));
+    }
+  });
+  lastSum = sum;
+  $("free").innerHTML = "<small>" + T("занято слотов: {0} из {1}, свободно секторов: {2} из {3} (наибольший кусок {4})", sum.used, sum.max, sum.free, sum.total, sum.big) + "</small>";
+  fillSlotSelect();
+  fillDemoSlotSelect();
+}
+function fillDemoSlotSelect(){
+  const sel = $("demoSlot"), keep = sel.value;
+  sel.textContent = "";
+  slots.slice().sort((a, b) => a.n - b.n).forEach(s => { const o = document.createElement("option"); o.value = s.n; o.textContent = s.n; sel.appendChild(o); });
+  if (slots.some(s => String(s.n) === keep)) sel.value = keep;
+  renderDemo();
+}
+const DEMO_STAGES = [
+  ["demoCountdown", 0x01, "отсчёт"],
+  ["demoTitle", 0x02, "экран DEMO"],
+  ["demoTestcard", 0x20, "тест-таблица"],
+  ["demoPatternB", 0x40, "узор B"],
+  ["demoPatternC", 0x80, "узор C"],
+  ["demoPatternF", 0x100, "узор F"],
+  ["demoSlide", 0x04, "слайд"],
+  ["demoHwInfo", 0x08, "информация о железе"],
+  ["demoSplash", 0x10, "заставка"],
+];
+const demoMask = () => DEMO_STAGES.reduce((m, [id, bit]) => $(id).checked ? m | bit : m, 0);
+const demoNames = () => DEMO_STAGES.filter(([id]) => $(id).checked).map(([, , lbl]) => T(lbl)).join(", ");
+function renderDemo(){
+  const on = connected(), v = fwNum(), is09m = (v < 0 || v >= 103);
+  ["demoTestcard", "demoPatternB", "demoPatternC", "demoPatternF"].forEach(id => {
+    $(id).disabled = !on || !is09m;
+    if (!is09m) $(id).checked = false;
+  });
+  const needSlide = $("demoSlide").checked;
+  $("demoSlot").disabled = !on || !needSlide || !slots.length;
+  $("bDemo").disabled = !on || !demoMask() || (needSlide && !slots.length);
+}
+DEMO_STAGES.forEach(([id]) => { $(id).onchange = renderDemo; });
+$("bDemo").onclick = () => {
+  const needSlide = $("demoSlide").checked;
+  const n = needSlide ? +$("demoSlot").value : 0;
+  const names = demoNames();
+  const msg = needSlide
+    ? T("Запустить демо-тур (слайд {0}): {1}? Метка сразу отключится и будет работать сама несколько минут, затем вернётся к тому, что показывала раньше. Связь сама не восстановится. Подключитесь снова вручную (кнопка «Подключиться снова»), когда закончит.", n, names)
+    : T("Запустить демо-тур: {0}? Метка сразу отключится и будет работать сама несколько минут, затем вернётся к тому, что показывала раньше. Связь сама не восстановится. Подключитесь снова вручную (кнопка «Подключиться снова»), когда закончит.", names);
+  if (!confirm(msg)) return;
+  const mask = demoMask();
+  demoPending = true;
+  send(Uint8Array.from([0x50, n, mask & 0xFF, (mask >> 8) & 0xFF]));
+  add(needSlide ? T("Демо-тур запущен (слайд {0}): {1}. Метка отключается.", n, names) : T("Демо-тур запущен: {0}. Метка отключается.", names), "sys");
+};
+function fillSlotSelect(){
+  const sel = $("slot"), keep = sel.value;
+  sel.textContent = "";
+  const used = new Set(slots.map(s => s.n));
+  let firstFree = -1;
+  for (let i = 0; i < 24; i++){
+    const o = document.createElement("option"); o.value = i; o.textContent = i + (used.has(i) ? T(" (занят, будет заменён)") : "");
+    sel.appendChild(o);
+    if (firstFree < 0 && !used.has(i)) firstFree = i;
+  }
+  sel.value = sel.dataset.touched && keep !== "" ? keep : String(firstFree < 0 ? 0 : firstFree);
+}
+$("slot").onchange = () => { $("slot").dataset.touched = "1"; };
+fillSlotSelect();
+
+function nextUp(ms){
+  return new Promise((res, rej) => {
+    const tick = () => {
+      if (upq.length) return res(upq.shift());
+      const timer = setTimeout(() => { upw = null; rej(new Error(T("нет ответа от метки"))); }, ms);
+      upw = () => { clearTimeout(timer); tick(); };
+    };
+    tick();
+  });
+}
+async function nextUpLine(re, ms){
+  const end = Date.now() + ms;
+  for (;;){
+    const t = await nextUp(Math.max(100, end - Date.now()));
+    if (/^UP FAIL/.test(t) || /^OTA FAIL/.test(t) || /^slot \d+: no room/.test(t)) throw new Error(t);
+    if (re.test(t)) return t;
+    if (Date.now() > end) throw new Error(T("нет ответа от метки"));
+  }
+}
+
+function refreshUp(){
+  $("bUp").disabled = !(connected() && frame && packed && fwOk) || upBusy;
+  $("bUpStop").disabled = !upBusy;
+}
+
+const crcHex = v => (v >>> 0).toString(16).toUpperCase().padStart(8, "0");
+function saveThumb(slot, crc){
+  try{
+    const c = document.createElement("canvas"); c.width = 44; c.height = 120;
+    c.getContext("2d").drawImage($("prev"), 0, 0, 44, 120);
+    localStorage.setItem("thumb_" + slot, JSON.stringify({crc: crcHex(crc), img: c.toDataURL("image/png")}));
+  }catch(e){}
+}
+function getThumb(slot, crc){
+  try{ const o = JSON.parse(localStorage.getItem("thumb_" + slot) || "null"); return o && o.crc === String(crc).toUpperCase().padStart(8, "0") ? o.img : null; }catch(e){ return null; }
+}
+async function upload(slot, p, ui){
+  ui = ui || {};
+  upBusy = true; upAbort = false; refreshUp();
+  upq.length = 0;
+  const data = p.data, prog = ui.prog || $("prog"), info = ui.info || $("upinfo");
+  prog.value = 0;
+  try{
+    const crc = crc32(data);
+    info.textContent = T("Метка готовит место…");
+    const win = 8;
+    await send(Uint8Array.from([0x42, slot, ...le32(data.length), ...le32(crc), win, p.fmt]), true);
+    const rdy = await nextUpLine(/^UP READY/, 90000);
+    const chunk = +/chunk=(\d+)/.exec(rdy)[1], w = +/win=(\d+)/.exec(rdy)[1];
+    const noResp = $("wmode").value === "nr" && chr.writeValueWithoutResponse;
+    add(T("загрузка: чанк {0} Б, окно {1}, {2}", chunk, w, T(noResp ? "без подтверждения" : "с подтверждением")), "sys");
+    let off = 0, seq = 0, since = 0;
+    const t0 = performance.now();
+    while (off < data.length){
+      if (upAbort) throw new Error(T("прервано"));
+      const n = Math.min(chunk, data.length - off);
+      const pkt = new Uint8Array(3 + n);
+      pkt[0] = 0x43; pkt[1] = seq & 255; pkt[2] = seq >> 8;
+      pkt.set(data.subarray(off, off + n), 3);
+      if (noResp) await chr.writeValueWithoutResponse(pkt); else if (chr.writeValueWithResponse) await chr.writeValueWithResponse(pkt); else await chr.writeValue(pkt);
+      off += n; seq++; since++;
+      if (since >= w || off >= data.length){
+        since = 0;
+        const a = await nextUpLine(/^UP ACK/, 15000);
+        if (+a.slice(7) !== off) throw new Error(T("неверное подтверждение: ") + a);
+        prog.value = 100 * off / data.length;
+        const sec = (performance.now() - t0) / 1000;
+        info.textContent = T("{0} из {1} КБ, {2} КБ/с", Math.round(off / 1024 * 10) / 10, Math.round(data.length / 1024 * 10) / 10, (off / 1024 / sec).toFixed(1));
+      }
+    }
+    await send(Uint8Array.from([0x44]), true);
+    const ok = await nextUpLine(ui.okRe || /^UP OK/, 60000);
+    prog.value = 100;
+    if (ui.done) ui.done(ok, (performance.now() - t0) / 1000);
+    else { saveThumb(slot, crc); info.textContent = T("Загружено за {0} с. {1}. Теперь можно нажать «показать» в списке слотов.", ((performance.now() - t0) / 1000).toFixed(1), ok); setTimeout(() => send("40"), 300); }
+  }catch(e){
+    add(T("загрузка не удалась: ") + e.message, "sys");
+    info.textContent = T("Не удалось: ") + e.message;
+    if (ui.fail) ui.fail(e);
+    try{ await send(Uint8Array.from([0x49])); }catch(_){}
+  }finally{
+    upBusy = false; refreshUp();
+  }
+}
+
+/* ================= picture ================= */
+let srcImg = null, renderT = 0, panX = 0, panY = 0;
+function schedule(){ clearTimeout(renderT); renderT = setTimeout(render, 60); }
+function render(){
+  if (!srcImg) return;
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const g = c.getContext("2d", {willReadFrequently: true});
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+  const rot = +$("rot").value, fit = $("fit").value, sw0 = srcImg.naturalWidth || srcImg.width, sh0 = srcImg.naturalHeight || srcImg.height;
+  const sw = rot % 180 ? sh0 : sw0, sh = rot % 180 ? sw0 : sh0;
+  let dw = W, dh = H;
+  if (fit !== "stretch"){ const k = fit === "cover" ? Math.max(W / sw, H / sh) : Math.min(W / sw, H / sh); dw = sw * k; dh = sh * k; }
+  { const z = +$("zoom").value / 100; dw *= z; dh *= z; }
+  { const mx = Math.abs(dw - W) / 2, my = Math.abs(dh - H) / 2; panX = Math.max(-mx, Math.min(mx, panX)); panY = Math.max(-my, Math.min(my, panY)); }
+  const iw = rot % 180 ? dh : dw, ih = rot % 180 ? dw : dh;
+  g.translate(W / 2 + panX, H / 2 + panY); g.rotate(rot * Math.PI / 180);
+  g.imageSmoothingQuality = "high";
+  g.drawImage(srcImg, -iw / 2, -ih / 2, iw, ih);
+  const seven = $("pal").value === "7", pal = seven ? PAL7 : PAL;
+  const pf = prepare(g.getImageData(0, 0, W, H).data, +$("bri").value, +$("con").value);
+  const idx = seven ? quantize(tone7(pf), $("dith").value, PAL7D) : quantize(pf, $("dith").value, pal);
+  const pv = $("prev").getContext("2d"), im = pv.createImageData(W, H);
+  for (let i = 0; i < W * H; i++){ const p = pal[idx[i]]; im.data[i*4] = p[0]; im.data[i*4+1] = p[1]; im.data[i*4+2] = p[2]; im.data[i*4+3] = 255; }
+  pv.putImageData(im, 0, 0);
+  if (seven){ const pl = toPlanes(idx); frame = pl[0]; packed = packPlanes(pl[0], pl[1]); }
+  else { frame = toFrame(idx); packed = packFrame(frame); }
+  const base = seven ? 2 * FRAME_LEN : FRAME_LEN, pct = Math.round(100 * packed.data.length / base);
+  $("upinfo").textContent = T("К загрузке: {0}, {1} КБ из {5} КБ ({2} %), займёт {3} из {4} секторов.", T(FMT_NAME[packed.fmt]), (packed.data.length / 1024).toFixed(1), pct, sectorsFor(packed.data.length), lastSum ? lastSum.total : 49, (base / 1024).toFixed(1));
+  $("prog").value = 0;
+  refreshUp();
+}
+["fit", "rot", "dith", "pal", "bri", "con", "zoom"].forEach(id => $(id).addEventListener("input", schedule));
+["fit", "rot"].forEach(id => $(id).addEventListener("input", () => { panX = panY = 0; }));
+$("bPan0").onclick = () => { panX = panY = 0; $("zoom").value = 100; schedule(); };
+{
+  const pv = $("prev"); let drag = null;
+  pv.addEventListener("pointerdown", e => { if (!srcImg) return; drag = {x: e.clientX, y: e.clientY, px: panX, py: panY}; pv.setPointerCapture(e.pointerId); pv.style.cursor = "grabbing"; });
+  pv.addEventListener("pointermove", e => { if (!drag) return; const r = pv.getBoundingClientRect(); panX = drag.px + (e.clientX - drag.x) * W / r.width; panY = drag.py + (e.clientY - drag.y) * H / r.height; schedule(); });
+  const end = () => { drag = null; pv.style.cursor = "grab"; };
+  pv.addEventListener("pointerup", end); pv.addEventListener("pointercancel", end);
+  pv.addEventListener("wheel", e => { if (!srcImg) return; e.preventDefault(); const z = $("zoom"); z.value = Math.max(100, Math.min(400, +z.value - Math.sign(e.deltaY) * 10)); schedule(); }, {passive: false});
+}
+["fit", "dith", "pal", "bri", "con"].forEach(id => {
+  try{ const v = localStorage.getItem("pic_" + id); if (v !== null && [...($(id).options || [{value: v}])].some(o => o.value === v)) $(id).value = v; }catch(e){}
+  $(id).addEventListener("change", () => { try{ localStorage.setItem("pic_" + id, $(id).value); }catch(e){} });
+});
+$("file").onchange = () => {
+  const f = $("file").files[0];
+  if (!f) return;
+  const img = new Image();
+  img.onload = () => { srcImg = img; panX = panY = 0; $("zoom").value = 100; render(); };
+  img.onerror = () => add(T("не удалось прочитать картинку"), "sys");
+  img.src = URL.createObjectURL(f);
+};
+
+/* ================= buttons ================= */
+$("bConn").onclick = connect;
+$("bRe").onclick = reconnect;
+$("bReboot").onclick = () => { if (!confirm(T("Перезагрузить метку? Заставка нарисуется заново, связь пропадёт и страница подключится снова."))) return; reWanted = 1; send("4F A5"); };
+setInterval(() => {
+  const t = $("tmr"), now = Date.now(), mmss = s => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  if (connected()) t.textContent = upBusy ? "" : T(" · автоотключение через {0}", mmss(Math.max(0, Math.round((idleEnd - now) / 1000))));
+  else t.textContent = winEnd > now ? T(" · окно связи метки открыто ещё около {0} с", Math.round((winEnd - now) / 1000)) : "";
+}, 1000);
+$("bDisc").onclick = () => { if (dev && dev.gatt.connected) dev.gatt.disconnect(); };
+$("bList").onclick = () => send("40");
+$("bEraseAll").onclick = () => { if (confirm(T("Стереть все слоты?"))){ send("41 ff"); setTimeout(() => send("40"), 6000); } };
+$("bUp").onclick = () => { if (frame && packed) upload(+$("slot").value, packed); };
+$("bUpStop").onclick = () => { upAbort = true; };
+
+/* ---- OTA ---- */
+function renderOta(){
+  const mm = fwInfo && /^437-(\d+)\.(\d+)/.exec(fwInfo.ver);
+  $("otaCard").hidden = !!(mm && +mm[1] === 0 && +mm[2] < 8);
+  $("otaNow").textContent = fwInfo ? T("Сейчас в метке: {0}, образ {1}.", fwInfo.ver, curImg || "?") : T("Текущая прошивка метки появится после подключения.");
+  $("otaTr").textContent = curTr === 1 ? T("Новая прошивка на проверке: она подтверждает себя через 5 с после запуска, до этого загрузка новой невозможна.")
+    : curTr === 2 ? T("Последнее обновление откатилось: новая прошивка не запустилась ({0} запуска без подтверждения), метка вернула прежнюю.", curTn)
+    : curTr === 3 ? T("Откат не удался: нужен программатор (Pico).") : "";
+  $("bFwUp").disabled = !(connected() && otaImg && otaImg.ok) || upBusy || curTr === 1;
+  $("bFwGo").disabled = !(connected() && otaStaged) || upBusy;
+}
+function otaParse(buf){
+  const d = new Uint8Array(buf), r = {ok: false, len: d.length, data: d, why: ""};
+  const dv = new DataView(buf);
+  if (d.length < 0x4000 || d.length > 0x1F000) r.why = T("размер вне 16..124 КБ");
+  else if (!(d[8] === 0x4B && d[9] === 0x4E && d[10] === 0x4C && d[11] === 0x54)) r.why = T("нет заголовка KNLT: это не образ Telink");
+  else if (dv.getUint32(0x18, true) !== d.length) r.why = T("длина в заголовке не совпадает с размером файла");
+  else {
+    const key = "N437 fw "; let ver = "";
+    outer: for (let i = 0; i + key.length + 12 < d.length; i++){
+      for (let k = 0; k < key.length; k++) if (d[i + k] !== key.charCodeAt(k)) continue outer;
+      let v = ""; for (let j = 0; j < 12 && d[i + key.length + j] > 32 && d[i + key.length + j] < 127; j++) v += String.fromCharCode(d[i + key.length + j]);
+      if (/^437-/.test(v)) { ver = v; break; }
+    }
+    if (!/^437-/.test(ver)) r.why = T("в образе нет строки «N437 fw 437-…»: это не прошивка для этой метки");
+    else { r.ok = true; r.ver = ver; r.crc = crc32(d); }
+  }
+  return r;
+}
+$("fwFile").onchange = async () => {
+  const f = $("fwFile").files[0]; otaImg = null; otaStaged = null;
+  if (f){
+    otaImg = otaParse(await f.arrayBuffer());
+    $("otaFile").textContent = otaImg.ok ? T("Файл: {0}, {1} байт, CRC-32 {2}.", otaImg.ver, otaImg.len, otaImg.crc.toString(16).toUpperCase().padStart(8, "0")) : T("Файл не подходит: ") + otaImg.why;
+  }
+  renderOta();
+};
+$("bFwUp").onclick = async () => {
+  if (!otaImg || !otaImg.ok) return;
+  otaStaged = null;
+  await upload(0xF0, {fmt: 0, data: otaImg.data}, {prog: $("otaProg"), info: $("otaFile"), okRe: /^OTA STAGED/,
+    done: (ok, sec) => { $("otaFile").textContent = T("Загружено и проверено за {0} с: {1}. Можно переключаться.", sec.toFixed(1), ok); },
+    fail: () => {}});
+  renderOta();
+};
+$("bFwGo").onclick = () => {
+  if (!otaStaged) return;
+  if (!confirm(T("Переключиться на прошивку {0}? Метка перезапустится. Если новая прошивка не запустится, метка сама вернёт прежнюю после трёх неудачных запусков (около минуты). Если и откат не сработает, нужен программатор.", otaStaged))) return;
+  reWanted = 1;
+  send("4F 07 a5");
+};
+
+/* ================= slideshow card ================= */
+let ssMaskV = 0xFFFFFF, ssPoll = 30;
+function renderSsMask(){
+  const el = $("ssMask");
+  el.textContent = ""; el.style.display = "flex"; el.style.flexWrap = "wrap"; el.style.gap = "8px";
+  const used = slots.slice().sort((x, y) => x.n - y.n);
+  if (!used.length){ el.textContent = T("нет загруженных слайдов"); return; }
+  for (const sl of used){
+    const l = document.createElement("label");
+    l.style.cssText = "display:flex;flex-direction:column;align-items:center;gap:2px";
+    const th = getThumb(sl.n, sl.crc);
+    if (th){ const im = document.createElement("img"); im.src = th; im.width = 33; im.height = 90; im.style.cssText = "border:1px solid var(--bd);border-radius:3px;image-rendering:pixelated"; l.appendChild(im); }
+    const w = document.createElement("span"), c = document.createElement("input");
+    c.type = "checkbox"; c.className = "nc"; c.dataset.n = sl.n; c.checked = !!(ssMaskV >> sl.n & 1); c.disabled = !connected();
+    c.onchange = () => { ssMaskV = readSsMask(); };
+    w.appendChild(c); w.appendChild(document.createTextNode(String(sl.n)));
+    l.appendChild(w); el.appendChild(l);
+  }
+}
+function readSsMask(){ let v = ssMaskV; document.querySelectorAll("#ssMask input").forEach(c => { const bit = 1 << +c.dataset.n; v = c.checked ? v | bit : v & ~bit; }); return v; }
+renderSsMask();
+$("bSsGet").onclick = () => send("4B");
+$("bSsNext").onclick = () => send("4C");
+$("bSsSet").onclick = () => {
+  const mins = Math.max(1, Math.min(1080, Math.round((+$("ssEvery").value || 60) * +$("ssUnit").value)));
+  const mask = readSsMask() & 0xFFFFFF;
+  if (!mask){ alert(T("Отметьте хотя бы один слайд.")); return; }
+  if ($("ssOn").checked && mins < 5 && !confirm(T("Интервал меньше 5 минут: панель и батарея будут расходоваться быстро. Продолжить?"))) return;
+  const clean = Math.max(0, Math.min(250, Math.round(+$("ssClean").value) || 0));
+  send(Uint8Array.from([0x4A, $("ssOn").checked ? 1 : 0, mins & 255, mins >> 8, mask & 255, ssPoll, clean, +$("ssCleanMode").value, (mask >> 8) & 255, (mask >> 16) & 255]));
+  setTimeout(() => send(Uint8Array.from([0x4F, 8, +$("ssOrder").value])), 400);
+};
+$("bBlink").onclick = () => send("10");
+$("bName").onclick = () => {
+  const v = $("mName").value.trim();
+  if (!/^[A-Za-z0-9]{0,5}$/.test(v)){ alert(T("Имя: только латинские буквы и цифры, не больше 5.")); return; }
+  send(Uint8Array.from([0x4E, ...[...v].map(ch => ch.charCodeAt(0))]));
+};
+$("mSplash").onchange = () => send(Uint8Array.from([0x4F, 9, $("mSplash").checked ? 1 : 0]));
+
+/* ================= first-start wizard ================= */
+const WIZ_CUR = 104;		/* 0.9n */
+let fwLatest = null;
+function verNum(v){ const m = /^437-(\d+)\.(\d+)([a-z]?)/.exec(v || ""); return m ? +m[1] * 1000 + +m[2] * 10 + (m[3] ? m[3].charCodeAt(0) - 96 : 0) : -1; }
+function renderFwNew(){
+  const v = fwNum(), show = !!(connected() && fwLatest && v >= 80 && v < verNum(fwLatest.version));
+  $("fwNew").hidden = !show;
+  if (show) $("fwNewTxt").textContent = T("В метке прошивка {0}, доступна новая: {1}.", fwInfo.ver, fwLatest.version);
+}
+fetch("fw/latest.json", {cache: "no-store"}).then(r => r.ok ? r.json() : null).then(j => { if (j && /^437-/.test(j.version) && /^[\w.-]+\.bin$/.test(j.file)){ fwLatest = j; renderFwNew(); } }).catch(() => {});
+$("bFwNew").onclick = async () => {
+  if (!fwLatest || upBusy) return;
+  try{
+    add(T("Скачиваю прошивку {0}…", fwLatest.version), "sys");
+    const r = await fetch("fw/" + fwLatest.file, {cache: "no-store"}); if (!r.ok) throw new Error("HTTP " + r.status);
+    const b = await r.arrayBuffer();
+    const h = [...new Uint8Array(await crypto.subtle.digest("SHA-256", b))].map(x => x.toString(16).padStart(2, "0")).join("");
+    if (h !== fwLatest.sha256) throw new Error(T("контрольная сумма файла не сходится"));
+    otaImg = otaParse(b); otaStaged = null;
+    if (!otaImg.ok) throw new Error(otaImg.why);
+    $("otaFile").textContent = T("Файл: {0}, {1} байт, CRC-32 {2}.", otaImg.ver, otaImg.len, otaImg.crc.toString(16).toUpperCase().padStart(8, "0"));
+    goTo("otaCard"); renderOta();
+    $("bFwUp").click();
+  }catch(e){ add(T("Не удалось получить прошивку: ") + e.message, "sys"); }
+};
+function fwNum(){
+  const m = fwInfo && /^437-(\d+)\.(\d+)([a-z]?)/.exec(fwInfo.ver);
+  return m ? +m[1] * 1000 + +m[2] * 10 + (m[3] ? m[3].charCodeAt(0) - 96 : 0) : -1;
+}
+let wizDrawn = false, ssKnown = false;
+function goTo(id){ const e = $(id); if (e && e.tagName === "DETAILS") e.open = true; if (e) e.scrollIntoView({behavior: "smooth", block: "center"}); }
+function renderWiz(){
+  const ol = $("wizList");
+  if (!ol) return;
+  const on = connected(), v = fwNum(), mirrored = odCfg && odCfg.mode === 2;
+  const steps = [
+    {ok: on, txt: T("Подключитесь к метке (кнопка «Подключиться», метка должна быть в окне связи: после включения питания или касания телефоном)."), btn: on ? null : [T("Подключиться"), () => $("bConn").click()]},
+    {ok: on && v >= WIZ_CUR, wait: on && v < 0, txt: !on ? T("Проверка прошивки (после подключения).") : v < 0 ? T("Читаю версию прошивки…") : v >= WIZ_CUR ? T("Прошивка {0}: актуальная.", fwInfo.ver)
+        : v < 80 ? T("Прошивка {0}: старше 0.8, обновление по Bluetooth в ней невозможно, перепрошейте программатором (файл firmware/n437_0.9n.bin).", fwInfo.ver)
+        : T("Прошивка {0}: есть новее (0.9n). Скачайте firmware/n437_0.9n.bin из репозитория и загрузите в карточке «Обновление прошивки (OTA)».", fwInfo.ver),
+     btn: (on && v >= 80 && v < WIZ_CUR) ? (fwLatest ? [T("Обновить"), () => $("bFwNew").click()] : [T("Открыть карточку OTA"), () => goTo("otaCard")]) : null},
+    {ok: on && !!mirrored, wait: on && !odCfg, txt: !on ? T("Проверка ориентации (после подключения).") : !odCfg ? T("Читаю ориентацию…") : mirrored ? T("Ориентация: зеркально по горизонтали (как нужно для этой панели).") : T("Ориентация сейчас не «зеркально по горизонтали»: картинка может выйти зеркальной."),
+     btn: (on && odCfg && !mirrored) ? [T("Поставить «зеркально»"), () => { send(Uint8Array.from([0x4D, 2, odCfg.slot, parseInt(odCfg.lut, 16) & 255])); setTimeout(() => send("4D"), 400); }] : null},
+    {ok: on && slots.length > 0, txt: slots.length ? T("В метке слайдов: {0}.", slots.length) : T("Выберите картинку в карточке «Новая картинка», нажмите «Загрузить в метку»."),
+     btn: (on && !slots.length) ? [T("Выбрать картинку"), () => { goTo("file"); $("file").click(); }] : null},
+    {ok: on && wizDrawn, txt: wizDrawn ? T("Слайд нарисован.") : T("Нарисуйте слайд на панели (около 28 с, панель мигает)."),
+     btn: (on && slots.length && !wizDrawn) ? [T("Показать слайд {0}", slots.slice().sort((a, b) => a.n - b.n)[0].n), () => { const n = slots.slice().sort((a, b) => a.n - b.n)[0].n; send(Uint8Array.from([0x45, n])); drawCountdown(n); }] : null},
+    {ok: on && ssKnown && $("ssOn").checked, txt: ($("ssOn").checked && ssKnown) ? T("Слайд-шоу включено.") : slots.length < 2 ? T("Слайд-шоу: нужно хотя бы два слайда, можно пропустить, если слайд один.") : T("Слайд-шоу: включите в карточке «Слайд-шоу» (интервал, порядок, слайды) и нажмите «Применить»."),
+     btn: (on && slots.length >= 2 && !$("ssOn").checked) ? [T("Открыть карточку слайд-шоу"), () => goTo("ssCard")] : null},
+  ];
+  ol.textContent = "";
+  let cur = steps.findIndex(s => !s.ok);
+  steps.forEach((s, i) => {
+    const li = document.createElement("li");
+    li.style.margin = "6px 0";
+    const mark = s.ok ? "✓ " : i === cur ? "▶ " : "○ ";
+    li.style.opacity = (s.ok || i === cur) ? "1" : "0.6";
+    li.appendChild(document.createTextNode(mark + s.txt + " "));
+    if (s.btn){ const b = document.createElement("button"); b.className = "sm"; b.textContent = s.btn[0]; b.onclick = s.btn[1]; li.appendChild(b); }
+    ol.appendChild(li);
+  });
+  $("wizNote").textContent = cur < 0 ? T("Готово: метка настроена. Мастер можно скрыть.") : "";
+}
+$("wizHide").onclick = () => { $("wizCard").hidden = true; $("bWiz").hidden = false; try{ localStorage.setItem("wiz_hidden", "1"); }catch(e){} };
+$("bWiz").onclick = () => { $("wizCard").hidden = false; $("bWiz").hidden = true; try{ localStorage.removeItem("wiz_hidden"); }catch(e){} renderWiz(); };
+try{ if (localStorage.getItem("wiz_hidden") === "1"){ $("wizCard").hidden = true; $("bWiz").hidden = false; } }catch(e){}
+window.__wizOn = true;
+renderWiz();
+$("bModeGet").onclick = () => send("4F 03");
+$("bModeSet").onclick = () => {
+  const clampW = v => Math.max(10, Math.min(250, Math.round(+v) || 60));
+  const tap = clampW($("mTap").value), boot = clampW($("mBoot").value), m = +$("mMode").value;
+  $("mTap").value = tap; $("mBoot").value = boot;
+  if (!confirm(T(m ? "Включить режим OpenDisplay? Метка перезагрузится и будет всегда доступна по Bluetooth (расход батареи выше)." : "Включить автономный режим? Метка перезагрузится. Дальше Bluetooth включается только после касания телефоном и на время после включения питания. Эта страница сможет подключиться в эти окна.") )) return;
+  send(Uint8Array.from([0x4F, 6, tap, boot]));
+  if (m !== +lastMode) reWanted = 1;
+  setTimeout(() => send(Uint8Array.from([0x4F, 5, m])), 500);
+};
+$("bOdGet").onclick = () => send("4D");
+$("bOdSet").onclick = () => {
+  const lut = parseInt($("oLut").value || "27", 16) & 255;
+  send(Uint8Array.from([0x4D, +$("oMode").value, Math.max(0, Math.min(23, +$("oSlot").value || 0)), lut]));
+};
+document.querySelectorAll("[data-c]").forEach(b => b.onclick = () => send(b.dataset.c));
+$("bRaw").onclick = () => send($("raw").value);
+$("raw").addEventListener("keydown", e => { if (e.key === "Enter") $("bRaw").click(); });
+$("bClear").onclick = () => { logEl.textContent = ""; plain = ""; };
+$("bCopy").onclick = async () => { try{ await navigator.clipboard.writeText(plain); add(T("лог скопирован"), "sys"); }catch(e){ add(T("не удалось скопировать: ") + e.message, "sys"); } };
+$("bSave").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([plain], {type: "text/plain"}));
+  a.download = "badge437-log-" + new Date().toISOString().replace(/[:.]/g, "-") + ".txt";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+
+/* ================= language switch ================= */
+function setLang(l, save){
+  lang = l;
+  if (save) try{ localStorage.setItem("lang", l); }catch(e){}
+  $("bLang").textContent = lang === "en" ? "RU" : "EN";
+  i18nApply();
+  $("st").textContent = T(stKey) + stExtra;
+  renderFw();
+  if (lastSum) renderSlots(lastSum); else fillSlotSelect();
+  if (srcImg) render();
+}
+$("bLang").onclick = () => setLang(lang === "en" ? "ru" : "en", true);
+i18nInit();
+setLang(lang, false);
+
+/* ================= installable app (PWA) ================= */
+let installEv = null;
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEv = e; $("bInstall").hidden = false; });
+window.addEventListener("appinstalled", () => { installEv = null; $("bInstall").hidden = true; });
+$("bInstall").onclick = async () => { if (!installEv) return; installEv.prompt(); try{ await installEv.userChoice; }catch(e){} installEv = null; $("bInstall").hidden = true; };
+if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
