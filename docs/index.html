@@ -102,15 +102,18 @@ details.card[open]>summary{margin-bottom:8px}
   <div class="row"><small>Метка сама, без телефона, показывает отмеченные ниже элементы. Слайд должен уже лежать в памяти метки (см. таблицу выше).</small></div>
   <div class="warn">Связь по Bluetooth разрывается сразу при запуске и сама не восстанавливается на всё время тура. Подключитесь снова вручную (кнопка «Подключиться снова»), когда метка закончит.</div>
   <div class="row">
+    <label><input type="checkbox" id="demoSplash" checked> заставка</label>
     <label><input type="checkbox" id="demoCountdown" checked> отсчёт</label>
     <label><input type="checkbox" id="demoTitle"> экран DEMO</label>
-    <label><input type="checkbox" id="demoTestcard"> тест-таблица</label>
-    <label><input type="checkbox" id="demoPatternB"> узор B</label>
-    <label><input type="checkbox" id="demoPatternC"> узор C</label>
-    <label><input type="checkbox" id="demoPatternF"> узор F</label>
+    <label><input type="checkbox" id="demoTestcard"> тест-таблица (УЭИТ)</label>
+    <label><input type="checkbox" id="demoPatternA"> узор A (лучи)</label>
+    <label><input type="checkbox" id="demoPatternB"> узор B (Трюше)</label>
+    <label><input type="checkbox" id="demoPatternC"> узор C (сетка Германа)</label>
+    <label><input type="checkbox" id="demoPatternF"> узор F (муар)</label>
+    <label><input type="checkbox" id="demoPatternG"> узор G (кубы)</label>
+    <label><input type="checkbox" id="demoPatternH"> узор H (волны)</label>
     <label><input type="checkbox" id="demoSlide"> слайд</label>
     <label><input type="checkbox" id="demoHwInfo" checked> информация о железе</label>
-    <label><input type="checkbox" id="demoSplash"> заставка</label>
   </div>
   <div class="row"><label>слот</label><select id="demoSlot" class="nc" disabled></select>
     <button class="nc" id="bDemo" disabled>Запустить демо</button></div>
@@ -615,10 +618,13 @@ const EN = {
   "Связь по Bluetooth разрывается сразу при запуске и сама не восстанавливается на всё время тура. Подключитесь снова вручную (кнопка «Подключиться снова»), когда метка закончит.": "The Bluetooth link drops the moment you start this and does not come back on its own for the whole tour. Reconnect by hand (the \"Reconnect\" button) once the tag is done.",
   "отсчёт": "countdown",
   "экран DEMO": "DEMO screen",
-  "тест-таблица": "test card",
-  "узор B": "pattern B",
-  "узор C": "pattern C",
-  "узор F": "pattern F",
+  "тест-таблица (УЭИТ)": "test card (UEIT)",
+  "узор A (лучи)": "pattern A (radial burst)",
+  "узор B (Трюше)": "pattern B (Truchet)",
+  "узор C (сетка Германа)": "pattern C (Hermann grid)",
+  "узор F (муар)": "pattern F (moire)",
+  "узор G (кубы)": "pattern G (cubes)",
+  "узор H (волны)": "pattern H (waves)",
   "слайд": "slide",
   "информация о железе": "hardware info",
   "заставка": "splash",
@@ -902,23 +908,30 @@ function fillDemoSlotSelect(){
   renderDemo();
 }
 const DEMO_STAGES = [
+  ["demoSplash", 0x10, "заставка"],
   ["demoCountdown", 0x01, "отсчёт"],
   ["demoTitle", 0x02, "экран DEMO"],
-  ["demoTestcard", 0x20, "тест-таблица"],
-  ["demoPatternB", 0x40, "узор B"],
-  ["demoPatternC", 0x80, "узор C"],
-  ["demoPatternF", 0x100, "узор F"],
+  ["demoTestcard", 0x20, "тест-таблица (УЭИТ)"],
+  ["demoPatternA", 0x200, "узор A (лучи)"],
+  ["demoPatternB", 0x40, "узор B (Трюше)"],
+  ["demoPatternC", 0x80, "узор C (сетка Германа)"],
+  ["demoPatternF", 0x100, "узор F (муар)"],
+  ["demoPatternG", 0x400, "узор G (кубы)"],
+  ["demoPatternH", 0x800, "узор H (волны)"],
   ["demoSlide", 0x04, "слайд"],
   ["demoHwInfo", 0x08, "информация о железе"],
-  ["demoSplash", 0x10, "заставка"],
 ];
 const demoMask = () => DEMO_STAGES.reduce((m, [id, bit]) => $(id).checked ? m | bit : m, 0);
 const demoNames = () => DEMO_STAGES.filter(([id]) => $(id).checked).map(([, , lbl]) => T(lbl)).join(", ");
 function renderDemo(){
-  const on = connected(), v = fwNum(), is09m = (v < 0 || v >= 103);
+  const on = connected(), v = fwNum(), is09m = (v < 0 || v >= 103), is09n = (v < 0 || v >= 104);
   ["demoTestcard", "demoPatternB", "demoPatternC", "demoPatternF"].forEach(id => {
     $(id).disabled = !on || !is09m;
     if (!is09m) $(id).checked = false;
+  });
+  ["demoPatternA", "demoPatternG", "demoPatternH"].forEach(id => {
+    $(id).disabled = !on || !is09n;
+    if (!is09n) $(id).checked = false;
   });
   const needSlide = $("demoSlide").checked;
   $("demoSlot").disabled = !on || !needSlide || !slots.length;
