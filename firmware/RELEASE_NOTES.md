@@ -1,21 +1,31 @@
-# n437 firmware 0.9l: release notes
+# n437 firmware 0.9m: release notes
 
-Repo path: `steanlab/badge437` (public) → `firmware/RELEASE_NOTES.md`. Release date: 2 December 2026. The previous releases, 0.9k (`firmware/n437_0.9k.bin`), 0.9j, 0.9f, 0.9e, 0.9d and 0.9a, stay in the repository.
+Repo path: `steanlab/badge437` (public) → `firmware/RELEASE_NOTES.md`. Release date: 2 December 2026. The previous releases, 0.9l, 0.9k (`firmware/n437_0.9k.bin`), 0.9j, 0.9f, 0.9e, 0.9d and 0.9a, stay in the repository.
 
 | | |
 |---|---|
-| File | `firmware/n437_0.9l.bin` (112156 bytes) |
-| SHA-256 | `9fc50071eae06e0df50f8488264427ba03a77e136569ff557f3014150fba1918` (also in `firmware/SHA256SUMS.txt`, check with `sha256sum -c SHA256SUMS.txt`) |
-| Version string | `437-0.9l` (boot line `N437 fw 437-0.9l`) |
+| File | `firmware/n437_0.9m.bin` (113448 bytes) |
+| SHA-256 | `e9e96481fcf713be1ba908a0286cb9955438a496dd1892669e6a7124b52d80cd` (also in `firmware/SHA256SUMS.txt`, check with `sha256sum -c SHA256SUMS.txt`) |
+| Version string | `437-0.9m` (boot line `N437 fw 437-0.9m`) |
 | Target | 4.37" tag on a Telink TLSR8258 (512 KiB flash, 176 x 480 black / white / red / yellow panel) |
 | Install | with the programmer the first time ([user guide](../docs/USER_GUIDE.md)), later over Bluetooth (OTA) from 0.9 or later. The memory layout is unchanged, pictures and settings are kept |
 | Page | <https://steanlab.github.io/badge437/> (offers the update by itself when the tag runs an older version) |
 
-## What is new in 0.9l
+## What is new in 0.9m
+
+On its first real-hardware test, the demo tour (new in 0.9l) did not run: the panel just kept showing the already-loaded slide and the LED blinked briefly, as it does right after the Bluetooth link closes. Two separate problems, both fixed here.
+
+* **The tour left no trace to debug it by.** It deliberately closes the Bluetooth link before it runs, and the firmware's log queue is thrown away the moment nobody is connected (`firmware/n437/src/probe.c`), so even "demo tour starting..." never reached the page, let alone whatever happened after. `STATUS` (`02`, which the page already sends on every connect) now also reports the last tour's result: `DEMO last mask=.. ran=.. <finished / cancelled: NFC tap during the pause / stopped: a stage failed>, refused=N`. Reconnecting after a tour now shows what it did, with no new test needed.
+* **A stale NFC presence could cancel the tour before it started.** The tour's 10 s pause watches for a fresh NFC tap to cancel early. "Fresh" was judged against the last time the NFC chip saw a field at all, which could be the tap that opened the Bluetooth window a little earlier, not a new one. If the phone used to open that window was still anywhere near the tag when the tour began, the very next check could read as a cancel, with the panel never touched: exactly the one tag test so far. The pause now resets that baseline right before it starts waiting, so only a field that actually leaves and comes back during the tour's own pause counts.
+* **The demo tour's test-card and pattern stages, agreed on earlier but never actually wired in, are now in it.** 0.9l's first cut quietly drew the slot picture again where the test card and the chosen geometric patterns were supposed to go. Three stages are now real screens, generated on the fly (no flash space used): a **TV test card** (crosshair, two centre rings, four corner rings, a 4-step grey wedge, a resolution wedge, a checkerboard and diagonal hatching), **Узор B** (a flat black/white tile grid) and **Узор C** (a Hermann grid). A fourth, **Узор F** (a fine moire interference grating), is included too, at the owner's choice, though it is finer than the panel's 176 px width draws cleanly and is closer to texture than to clean fringes on real hardware. The tour now has 9 independently selectable stages instead of 5, so the Bluetooth mask grew from one byte to two: `50 ss mask_lo mask_hi` (`docs/PROTOCOL.md`). Default stages on the page: countdown and Hardware info only.
+* Built clean (no warnings) with the project's own `build.sh`, same toolchain and linker script as every earlier release; the 4 new screens are in their own `firmware/n437/src/patterns.c` (no hardware dependency) with a dedicated host test (`firmware/n437/test/patterns/`) checking every pixel is a valid colour and spot-checking the known-correct parts of each. **Not yet confirmed on a tag**: nothing in this release has been tried on real hardware yet.
+
+## What is new in 0.9l (earlier release)
 
 * **Demo tour.** New command `50 ss [mask]` closes the Bluetooth link at once, waits 10 s, then runs an unattended tour on the panel: a countdown `5 4 3 2 1 0` (the fast differential ghost-erase digit technique), a big **DEMO** title screen, slide `ss`, a new **Hardware info** screen, then the boot splash (moved to the end of the tour instead of the start), then back to whichever slide the slideshow had up. `ss` is a slot that already holds a slide, uploaded beforehand like any other slide. `mask` is optional and picks which of the 5 stages run, see [`docs/PROTOCOL.md`](../docs/PROTOCOL.md): a plain `50 ss` still runs all five. A fresh NFC tap stops the tour at once, even in the middle of a draw. The slideshow cannot run meanwhile: the whole tour blocks the main loop exactly like any other panel command. **The link stays closed for the whole tour and does not reopen by itself**, so the page warns that you reconnect by hand afterwards, whichever stages you picked.
 * **Hardware info screen**: firmware version, panel, chip, the panel's own temperature, battery voltage and state, uptime, the waveform/flash CRC check and the NFC chip identity. Every field is a live read through the same getters `STATUS`/`SYS`/the NFC text record already use, nothing stubbed.
-* Built clean (no warnings) against the project's own TC32 toolchain and linker script, same build invocation as every earlier release. **Not yet run on a tag**. Flash it the same way as any update, with the programmer within reach.
+* Built clean (no warnings) against the project's own TC32 toolchain and linker script, same build invocation as every earlier release.
+* The shipped `.bin` first had a build mistake, 4 trailing bytes past the length its own header declared, which the page's OTA check correctly refused: fixed in place, same content, same version string. Run on one tag: the demo tour itself did not work, see 0.9m above for the cause and the fix.
 
 ## What is new in 0.9k (earlier release)
 
