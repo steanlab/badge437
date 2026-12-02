@@ -10,7 +10,7 @@ Writes tools/nebular_debug_donor.py next to it; the source file is not changed.
     It also prints how many bytes differ when the two backups differ.
 (2) A tag whose waveform block was damaged (see docs/USER_GUIDE.md section 8) cannot draw. Give the copy a good full backup of ANOTHER 437 tag in
     the environment variable WF_DONOR and it writes that tag's 12 KiB block (0x78000..0x7AFFF) together with the firmware:
-        WF_DONOR=nebular-debug-.../before-1.bin python3 tools/nebular_debug_donor.py --model 437 --custom-firmware n437_0.9k.bin --no-questions --seconds 5 [--apply]
+        WF_DONOR=nebular-debug-.../before-1.bin python3 tools/nebular_debug_donor.py --model 437 --custom-firmware n437_0.9l.bin --no-questions --seconds 5 [--apply]
     The donor block must pass its own CRC16 (check_waveform.py says OK) and the firmware must not reach 0x78000. Without WF_DONOR nothing
     extra is written. To allow the writes the copy raises the address limit of the flasher's flash backend at run time (the backend file is not
     modified); only the sectors of the plan are written, the whole flash is verified afterwards and a failed write is rolled back from the backup.
