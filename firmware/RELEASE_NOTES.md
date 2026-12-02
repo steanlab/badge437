@@ -4,8 +4,8 @@ Repo path: `steanlab/badge437` (public) → `firmware/RELEASE_NOTES.md`. Release
 
 | | |
 |---|---|
-| File | `firmware/n437_0.9l.bin` (112160 bytes) |
-| SHA-256 | `49da8334959ff3329ef902b608b5631a8a4fc2af203c7d767ca99165da4a6c2f` (also in `firmware/SHA256SUMS.txt`, check with `sha256sum -c SHA256SUMS.txt`) |
+| File | `firmware/n437_0.9l.bin` (112156 bytes) |
+| SHA-256 | `9fc50071eae06e0df50f8488264427ba03a77e136569ff557f3014150fba1918` (also in `firmware/SHA256SUMS.txt`, check with `sha256sum -c SHA256SUMS.txt`) |
 | Version string | `437-0.9l` (boot line `N437 fw 437-0.9l`) |
 | Target | 4.37" tag on a Telink TLSR8258 (512 KiB flash, 176 x 480 black / white / red / yellow panel) |
 | Install | with the programmer the first time ([user guide](../docs/USER_GUIDE.md)), later over Bluetooth (OTA) from 0.9 or later. The memory layout is unchanged, pictures and settings are kept |
