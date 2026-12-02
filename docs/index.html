@@ -160,4 +160,614 @@ details.card[open]>summary{margin-bottom:8px}
 <div class="card">
   <h2>Панель</h2>
   <div class="row"><label>ориентация</label>
-    <select
+    <select id="oMode"><option value="0">как есть</option><option value="2">зеркально по горизонтали</option><option value="1">строки в обратном порядке (диагностика)</option><option value="3">оба</option></select>
+    <label>цвета (lut, hex)</label><input type="text" id="oLut" style="width:4em" value="27">
+    <label>слот для потока OpenDisplay</label><input type="number" id="oSlot" min="0" max="23" value="23" style="width:4.5em">
+    <button class="nc" id="bOdSet" disabled>Применить</button><button class="nc" id="bOdGet" disabled>Прочитать</button></div>
+  <div class="row"><small id="odInfo">Текущие значения читаются с метки. Ориентация и цвета применяются при рисовании, повторно загружать картинку не нужно.</small></div>
+</div>
+
+<div class="card" id="modeCard">
+  <h2>Режим работы</h2>
+  <div class="row"><label>режим</label>
+    <select id="mMode"><option value="0">Автономный (по умолчанию, экономит батарею)</option><option value="1">OpenDisplay (всегда на связи)</option></select></div>
+  <div class="row"><label><input type="checkbox" id="mSplash" class="nc" checked> заставка при включении и перезагрузке (чёрный фон, BADGE437 PROJECT, версия, прошивка 0.9e)</label></div>
+  <div class="row"><label>имя метки: OD-</label><input type="text" id="mName" maxlength="5" style="width:6em"><button class="nc" id="bName" disabled>Задать имя</button><button class="nc" id="bBlink" disabled>Мигнуть светодиодом</button></div>
+  <div class="row"><small>Имя: от 1 до 5 латинских букв или цифр, пустое поле возвращает имя по умолчанию. Браузер может ещё какое-то время показывать старое имя. «Мигнуть» помогает найти нужную метку среди нескольких: светодиод по очереди горит тремя цветами около 9 секунд.</small></div>
+  <div class="row"><label>связь после касания, с</label><input type="number" id="mTap" min="10" max="250" value="60" style="width:4.5em">
+    <label>после включения питания, с</label><input type="number" id="mBoot" min="10" max="250" value="120" style="width:4.5em">
+    <button class="nc" id="bModeSet" disabled>Применить</button><button class="nc" id="bModeGet" disabled>Прочитать</button></div>
+  <div class="row"><small id="modeInfo">Автономный: метка спит и включает Bluetooth только на время после касания телефоном и после включения питания. Слайдшоу идёт само. OpenDisplay: Bluetooth включён всегда (Home Assistant, веб-инструмент OpenDisplay), расход выше. При смене режима метка перезагружается. Вернуться можно приложив телефон к метке или переподключив питание.</small></div>
+</div>
+
+<details class="card" id="otaCard">
+  <summary>Обновление прошивки по Bluetooth (OTA)</summary>
+  <div class="row"><small id="otaNow">Текущая прошивка метки появится после подключения.</small></div>
+  <div class="row"><small id="otaTr"></small></div>
+  <div class="row"><label>файл прошивки (.bin)</label><input type="file" id="fwFile" accept=".bin" class="nc" disabled></div>
+  <div class="row"><small id="otaFile">Файл не выбран. Нужен образ, который собирает build.sh (имя вида n437_0.8.bin, до 124 КБ).</small></div>
+  <div class="row"><button class="nc" id="bFwUp" disabled>Загрузить в метку</button><button class="nc" id="bFwGo" disabled>Переключиться на новую</button></div>
+  <progress id="otaProg" max="100" value="0"></progress>
+  <div class="row"><small>Образ пишется во второй образ флеша. Рабочая прошивка при этом не меняется. Метка сама проверяет заголовок, CRC и что это прошивка для 437. Переключение сохраняет копию прежней прошивки, ставит флаг загрузки и перезапускает метку. Не выключайте питание во время загрузки. Новая прошивка проверяется: если она трижды подряд не подтвердила себя за 5 с после запуска, метка сама возвращает прежнюю (около минуты). Если и это не помогло, нужен программатор (Pico).</small></div>
+</details>
+
+<details class="card">
+  <summary>Для разработчиков</summary>
+  <div class="row"><button class="nc" data-c="02">Статус (02)</button><button class="nc" id="bReboot">Перезагрузить метку (4F A5)</button><button class="nc" data-c="20">NFC: поиск (20)</button><button class="nc" data-c="26">NFC: регистры (26)</button><button class="nc" data-c="27">NFC: 60 с слушать (27)</button><button class="nc" data-c="2c 00 00 80">NFC: память (2C)</button><button class="nc" data-c="2d">NFC: обновить запись (2D)</button><button class="nc" data-c="46 00">Тест в слот 0 (46 00)</button></div>
+  <div class="row"><label>команда (hex, по две цифры на байт)</label><input type="text" id="raw" placeholder="30 00 05" class="nc" disabled><button class="nc" id="bRaw" disabled>Отправить</button></div>
+  <div class="row"><small>Слоты: 40 список, 41 ss стереть (FF = все), 45 ss показать, 46 ss тест, 47 ss проверить, 4D mode slot [lut] настройки. Полный список: docs/PROTOCOL.md.</small></div>
+</details>
+
+<div class="card">
+  <h2>Журнал</h2>
+  <div id="log"></div>
+  <div class="row" style="margin-top:6px"><button id="bClear">Очистить</button><button id="bCopy">Копировать</button><button id="bSave">Сохранить в файл</button></div>
+</div>
+</main>
+<script>
+/* ================= LZ codec (the firmware decodes this) ================= */
+const LZ_WIN = 2048;
+
+function lzEncode(src, depth){
+  depth = depth || 48;
+  const n = src.length, HB = 14;
+  const head = new Int32Array(1 << HB).fill(-1), prev = new Int32Array(n).fill(-1);
+  let out = new Uint8Array(n + (n >> 7) + 64), o = 0;
+  const h4 = i => (Math.imul((src[i] | (src[i+1] << 8) | (src[i+2] << 16) | (src[i+3] << 24)), 2654435761) >>> (32 - HB));
+  const insert = i => { if (i + 4 <= n){ const h = h4(i); prev[i] = head[h]; head[h] = i; } };
+  function best(i){
+    let bl = 0, bo = 0;
+    if (i + 4 > n) return [0, 0];
+    let p = head[h4(i)], d = depth;
+    const lim = n - i;
+    while (p >= 0 && d-- > 0){
+      const off = i - p;
+      if (off > LZ_WIN) break;
+      if (src[p] === src[i] && src[p + bl] === src[i + bl]){
+        let l = 0;
+        while (l < lim && src[p + l] === src[i + l]) l++;
+        if (l > bl){ bl = l; bo = off; if (l === lim) break; }
+      }
+      p = prev[p];
+    }
+    return bl >= 4 ? [bl, bo] : [0, 0];
+  }
+  function put(b){ if (o >= out.length){ const t = new Uint8Array(out.length * 2); t.set(out); out = t; } out[o++] = b; }
+  function ext(v){ while (v >= 255){ put(255); v -= 255; } put(v); }
+  function seq(ls, le, ml, off){
+    const ll = le - ls;
+    put((Math.min(ll, 15) << 4) | (ml ? Math.min(ml - 4, 15) : 0));
+    if (ll >= 15) ext(ll - 15);
+    for (let k = ls; k < le; k++) put(src[k]);
+    if (ml){ put(off & 255); put(off >> 8); if (ml - 4 >= 15) ext(ml - 4 - 15); }
+  }
+  let i = 0, anchor = 0;
+  while (i < n){
+    let [l, off] = best(i);
+    if (l){
+      if (i + 1 < n){
+        insert(i);
+        const [l2] = best(i + 1);
+        if (l2 > l + 1){ i++; continue; }
+      } else insert(i);
+      seq(anchor, i, l, off);
+      for (let k = 1; k < l; k++) insert(i + k);
+      i += l; anchor = i;
+    } else { insert(i); i++; }
+  }
+  if (anchor < n) seq(anchor, n, 0, 0);
+  return out.slice(0, o);
+}
+
+function lzDecode(st, outLen){
+  const out = new Uint8Array(outLen);
+  let i = 0, o = 0;
+  while (i < st.length){
+    const t = st[i++];
+    let ll = t >> 4, ml = t & 15;
+    if (ll === 15){ let x; do { x = st[i++]; ll += x; } while (x === 255); }
+    for (let k = 0; k < ll; k++){ if (o >= outLen) throw new Error("overflow"); out[o++] = st[i++]; }
+    if (i >= st.length) break;
+    const off = st[i] | (st[i + 1] << 8); i += 2;
+    if (off === 0 || off > LZ_WIN || off > o) throw new Error("bad offset");
+    if (ml === 15){ let x; do { x = st[i++]; ml += x; } while (x === 255); }
+    ml += 4;
+    for (let k = 0; k < ml; k++){ if (o >= outLen) throw new Error("overflow"); out[o] = out[o - off]; o++; }
+  }
+  if (o !== outLen) throw new Error("short " + o);
+  return out;
+}
+
+function xorLines(f, lb){ const o = new Uint8Array(f.length); for (let i = 0; i < f.length; i++) o[i] = f[i] ^ (i >= lb ? f[i - lb] : 0); return o; }
+function unxorLines(f, lb){ const o = new Uint8Array(f.length); for (let i = 0; i < f.length; i++) o[i] = f[i] ^ (i >= lb ? o[i - lb] : 0); return o; }
+
+function packFrame(frame){
+  let best = { fmt: 0, data: frame };
+  for (const fmt of [1, 2]){
+    const s = lzEncode(fmt === 2 ? xorLines(frame, 44) : frame);
+    if (s.length < best.data.length){
+      const back = lzDecode(s, frame.length), ok = (fmt === 2 ? unxorLines(back, 44) : back).every((v, k) => v === frame[k]);
+      if (ok) best = { fmt, data: s };
+    }
+  }
+  return best;
+}
+
+function packPlanes(p0, p1){
+  const n = p0.length, cat = (a, b) => { const o = new Uint8Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; };
+  const raw = cat(p0, p1);
+  let best = { fmt: 3, data: raw };
+  for (const fmt of [4, 5]){
+    const src = fmt === 5 ? cat(xorLines(p0, 44), xorLines(p1, 44)) : raw;
+    const s = lzEncode(src);
+    if (s.length < best.data.length){
+      const back = lzDecode(s, 2 * n);
+      const un = fmt === 5 ? cat(unxorLines(back.subarray(0, n), 44), unxorLines(back.subarray(n), 44)) : back;
+      if (un.every((v, k) => v === raw[k])) best = { fmt, data: s };
+    }
+  }
+  return best;
+}
+
+/* ================= picture -> 4/8 colours -> frame ================= */
+const W = 176, H = 480, LB = 44, FRAME_LEN = 21120;
+const PAL = [[255,255,255],[0,0,0],[200,30,30],[235,200,20]];
+const OD = [1, 0, 3, 2];
+const BAYER8 = [0,32,8,40,2,34,10,42, 48,16,56,24,50,18,58,26, 12,44,4,36,14,46,6,38, 60,28,52,20,62,30,54,22,
+                3,35,11,43,1,33,9,41, 51,19,59,27,49,17,57,25, 15,47,7,39,13,45,5,37, 63,31,55,23,61,29,53,21];
+
+function crc32(d){
+  let t = crc32.t;
+  if (!t){ t = crc32.t = new Uint32Array(256); for (let n = 0; n < 256; n++){ let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } }
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < d.length; i++) c = t[(c ^ d[i]) & 255] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+
+function prepare(rgba, bri, con){
+  const f = new Float32Array(W * H * 3);
+  const c = con * 2.55, k = (259 * (c + 255)) / (255 * (259 - c)), b = bri * 2.55;
+  for (let i = 0, j = 0; i < W * H; i++, j += 3){
+    for (let ch = 0; ch < 3; ch++){
+      const v = rgba[i * 4 + ch], a = rgba[i * 4 + 3] / 255;
+      const m = v * a + 255 * (1 - a);
+      f[j + ch] = Math.max(0, Math.min(255, k * (m - 128) + 128 + b));
+    }
+  }
+  return f;
+}
+
+function nearest(r, g, b, pal){
+  const P = pal || PAL;
+  let bi = 0, bd = 1e18;
+  for (let c = 0; c < P.length; c++){
+    const dr = r - P[c][0], dg = g - P[c][1], db = b - P[c][2], d = dr * dr + dg * dg + db * db;
+    if (d < bd){ bd = d; bi = c; }
+  }
+  return bi;
+}
+
+function quantize(f, mode, pal){
+  const P = pal || PAL, idx = new Uint8Array(W * H);
+  if (mode === "none"){
+    for (let p = 0; p < W * H; p++) idx[p] = nearest(f[p*3], f[p*3+1], f[p*3+2], P);
+    return idx;
+  }
+  if (mode === "bay"){
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++){
+      const p = y * W + x, t = (BAYER8[(y & 7) * 8 + (x & 7)] + 0.5) / 64 - 0.5, s = 110 * t;
+      idx[p] = nearest(f[p*3] + s, f[p*3+1] + s, f[p*3+2] + s, P);
+    }
+    return idx;
+  }
+  const w = new Float32Array(f);
+  const fs = mode === "fs";
+  const push = (x, y, er, eg, eb, k) => { if (x < 0 || x >= W || y >= H) return; const q = (y * W + x) * 3; w[q] += er * k; w[q+1] += eg * k; w[q+2] += eb * k; };
+  for (let y = 0; y < H; y++){
+    const ltr = !fs || (y & 1) === 0, dx = ltr ? 1 : -1;
+    for (let kx = 0; kx < W; kx++){
+      const x = ltr ? kx : W - 1 - kx, p = y * W + x;
+      const r = w[p*3], g = w[p*3+1], b = w[p*3+2];
+      const c = nearest(r, g, b, P);
+      idx[p] = c;
+      const cl = v => Math.max(-96, Math.min(96, v));
+      const er = cl(r - P[c][0]), eg = cl(g - P[c][1]), eb = cl(b - P[c][2]);
+      if (fs){
+        push(x + dx, y, er, eg, eb, 7/16); push(x - dx, y + 1, er, eg, eb, 3/16); push(x, y + 1, er, eg, eb, 5/16); push(x + dx, y + 1, er, eg, eb, 1/16);
+      } else {
+        push(x + 1, y, er, eg, eb, 1/8); push(x + 2, y, er, eg, eb, 1/8);
+        push(x - 1, y + 1, er, eg, eb, 1/8); push(x, y + 1, er, eg, eb, 1/8); push(x + 1, y + 1, er, eg, eb, 1/8); push(x, y + 2, er, eg, eb, 1/8);
+      }
+    }
+  }
+  return idx;
+}
+
+function toFrame(idx){
+  const out = new Uint8Array(FRAME_LEN);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) out[y * LB + (x >> 2)] |= OD[idx[y * W + x]] << (6 - 2 * (x & 3));
+  return out;
+}
+
+const PAL7 = [[255,255,255],[0,0,0],[200,30,30],[235,200,20],[235,120,20],[170,170,170],[85,85,85],[200,165,40]];
+const BLK7 = 0.21;
+const PAL7D = [[255,255,255],[128,128,128],[200,30,30],[235,200,20],[235,120,20],[212,212,212],[163,163,163],[200,165,40]];
+const s2l = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+const l2s = v => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055);
+function tone7(f){
+  const o = new Float32Array(f.length);
+  for (let j = 0; j < f.length; j += 3){
+    const r = f[j], g = f[j+1], b = f[j+2], mx = Math.max(r, g, b), mn = Math.min(r, g, b), sat = mx > 0 ? (mx - mn) / mx : 0, w = Math.max(0, 1 - 2 * sat);
+    const lr = s2l(r), lg = s2l(g), lb = s2l(b), L = 0.2126 * lr + 0.7152 * lg + 0.0722 * lb;
+    const L2 = L + w * (BLK7 + (1 - BLK7) * L - L);
+    const k = L > 1e-4 ? L2 / L : 0, add = L > 1e-4 ? 0 : w * BLK7;
+    o[j] = Math.min(255, l2s(Math.min(1, lr * k + add))); o[j+1] = Math.min(255, l2s(Math.min(1, lg * k + add))); o[j+2] = Math.min(255, l2s(Math.min(1, lb * k + add)));
+  }
+  return o;
+}
+const P0_7 = [1, 1, 3, 2, 0, 1, 1, 2];
+const P1_7 = [1, 0, 1, 1, 1, 2, 3, 2];
+function toPlanes(idx){
+  const a = new Uint8Array(FRAME_LEN), b = new Uint8Array(FRAME_LEN);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++){
+    const c = idx[y * W + x], sh = 6 - 2 * (x & 3), o = y * LB + (x >> 2);
+    a[o] |= P0_7[c] << sh; b[o] |= P1_7[c] << sh;
+  }
+  return [a, b];
+}
+const sectorsFor = len => Math.ceil((256 + len) / 4096);
+
+/* ================= languages ================= */
+const EN = {
+  "badge437: консоль": "badge437 console",
+  "badge437: консоль метки e-paper 4,37″ на Telink TLSR8258": "badge437: console for the 4.37\" e-paper tag on a Telink TLSR8258",
+  "Подключиться": "Connect",
+  "Отключиться": "Disconnect",
+  "показать все устройства": "show all devices",
+  "не подключено": "not connected",
+  "подключение…": "connecting…",
+  "подключено: ": "connected: ",
+  "Нужен Chrome/Edge с Web Bluetooth. Имя метки: OD- и четыре символа MAC (например OD-A1B2).": "Needs Chrome/Edge with Web Bluetooth. The tag name is OD- plus four characters of the MAC (for example OD-A1B2).",
+  "Слайды в памяти метки": "Slides in the tag memory",
+  "Обновить список": "Refresh the list",
+  "№": "No.",
+  "формат": "format",
+  "размер": "size",
+  "секторов": "sectors",
+  "список ещё не получен": "the list has not been received yet",
+  "слотов нет": "no slots",
+  "Стереть все слоты": "Erase all slots",
+  "Стереть все слоты?": "Erase all slots?",
+  "Новая картинка": "New picture",
+  "вписать": "fit",
+  "заполнить (обрезать)": "fill (crop)",
+  "целиком (поля белые)": "whole picture (white margins)",
+  "растянуть": "stretch",
+  "поворот": "rotation",
+  "масштаб": "zoom",
+  "Перезагрузить метку (4F A5)": "Restart the tag (4F A5)",
+  "Перезагрузить метку? Заставка нарисуется заново, связь пропадёт и страница подключится снова.": "Restart the tag? The splash is drawn again, the link drops and the page reconnects.",
+  "Подключиться снова": "Reconnect",
+  "Обновить": "Update",
+  "имя метки: OD-": "tag name: OD-",
+  "Задать имя": "Set the name",
+  "Мигнуть светодиодом": "Blink the LED",
+  "Имя: от 1 до 5 латинских букв или цифр, пустое поле возвращает имя по умолчанию. Браузер может ещё какое-то время показывать старое имя. «Мигнуть» помогает найти нужную метку среди нескольких: светодиод по очереди горит тремя цветами около 9 секунд.": "Name: 1 to 5 Latin letters or digits, an empty field restores the default name. The browser may show the old name for a while. \"Blink\" helps to find one tag among several: the LED shows its three colours in turn for about 9 seconds.",
+  "чистка панели каждые ": "clean the panel every ",
+  " слайдов (0 = выкл)": " slides (0 = off)",
+  "способ": "method",
+  "Имя: только латинские буквы и цифры, не больше 5.": "Name: Latin letters and digits only, at most 5.",
+  " · автоотключение через {0}": " · auto-disconnect in {0}",
+  " · окно связи метки открыто ещё около {0} с": " · the tag's link window stays open for about {0} s more",
+  "подключаюсь снова…": "reconnecting…",
+  "Не удалось подключиться снова: метка, вероятно, уснула. Коснитесь её телефоном или отключите и включите питание, затем нажмите «Подключиться снова».": "Could not reconnect: the tag is probably asleep. Tap it with the phone or cut and restore the power, then press \"Reconnect\".",
+  "В метке прошивка {0}, доступна новая: {1}.": "The tag runs firmware {0}, a newer one is available: {1}.",
+  "Скачиваю прошивку {0}…": "Downloading firmware {0}…",
+  "Не удалось получить прошивку: ": "Could not get the firmware: ",
+  "контрольная сумма файла не сходится": "the checksum of the file does not match",
+  "нет загруженных слайдов": "no slides uploaded",
+  "сброс": "reset",
+  "Картинку можно двигать: тяните предпросмотр пальцем или мышью, колесо мыши меняет масштаб.": "The picture can be moved: drag the preview with a finger or the mouse, the mouse wheel changes the zoom.",
+  "[отключено страницей: 5 минут без действий (пока страница подключена, метка не спит и тратит батарею)]": "[disconnected by the page: 5 minutes without activity (while the page is connected the tag does not sleep and drains the battery)]",
+  "растр": "dithering",
+  "Флойд–Стейнберг (фото)": "Floyd–Steinberg (photos)",
+  "Аткинсон (гравюры, текст)": "Atkinson (engravings, text)",
+  "упорядоченный (сжимается лучше)": "ordered (compresses better)",
+  "без растра": "none",
+  "яркость": "brightness",
+  "контраст": "contrast",
+  "в слот": "to slot",
+  "Загрузить": "Upload",
+  "Прервать": "Abort",
+  "запись": "write mode",
+  "с подтверждением (надёжно)": "with acknowledgement (reliable)",
+  "без подтверждения (быстро)": "without acknowledgement (fast)",
+  "Выберите картинку: она приводится к 176×480 и четырём цветам (белый, чёрный, красный, жёлтый). Загружается самый короткий из трёх видов: без сжатия, LZ, LZ с вычитанием строк.": "Choose a picture: it is fitted to 176×480 and four colours (white, black, red, yellow). The shortest of three forms is uploaded: uncompressed, LZ, LZ with line subtraction.",
+  "Панель": "Panel",
+  "ориентация": "orientation",
+  "как есть": "as is",
+  "зеркально по горизонтали": "mirrored horizontally",
+  "строки в обратном порядке (диагностика)": "lines in reverse order (diagnostics)",
+  "оба": "both",
+  "цвета (lut, hex)": "colours (lut, hex)",
+  "слот для потока OpenDisplay": "slot for the OpenDisplay stream",
+  "Применить": "Apply",
+  "Прочитать": "Read",
+  "Текущие значения читаются с метки. Ориентация и цвета применяются при рисовании, повторно загружать картинку не нужно.": "The current values are read from the tag. Orientation and colours are applied when drawing, the picture does not have to be uploaded again.",
+  "Обновление прошивки по Bluetooth (OTA)": "Firmware update over Bluetooth (OTA)",
+  "Текущая прошивка метки появится после подключения.": "The tag's firmware will show here after connecting.",
+  "файл прошивки (.bin)": "firmware file (.bin)",
+  "Файл не выбран. Нужен образ, который собирает build.sh (имя вида n437_0.8.bin, до 124 КБ).": "No file chosen. It must be the image that build.sh makes (a name like n437_0.8.bin, up to 124 KB).",
+  "Загрузить в метку": "Upload to the tag",
+  "Переключиться на новую": "Switch to the new one",
+  "Образ пишется во второй образ флеша. Рабочая прошивка при этом не меняется. Метка сама проверяет заголовок, CRC и что это прошивка для 437. Переключение сохраняет копию прежней прошивки, ставит флаг загрузки и перезапускает метку. Не выключайте питание во время загрузки. Новая прошивка проверяется: если она трижды подряд не подтвердила себя за 5 с после запуска, метка сама возвращает прежнюю (около минуты). Если и это не помогло, нужен программатор (Pico).": "The image is written into the second firmware image area of the flash. The running firmware is not touched. The tag checks the header, the CRC and that it is a firmware for the 437. Switching stores a copy of the previous firmware, sets the boot flag and restarts the tag. Do not cut the power during the upload. The new firmware is on trial: if it fails to confirm itself within 5 s of the start three times in a row, the tag brings the previous one back by itself (about a minute). If that does not help either, the programmer (Pico) is needed.",
+  "метка переключилась на новую прошивку и перезапускается: подключитесь снова (окно после включения питания)": "the tag switched to the new firmware and restarts: connect again (the window after power-up)",
+  "Новая прошивка на проверке: она подтверждает себя через 5 с после запуска, до этого загрузка новой невозможна.": "The new firmware is on trial: it confirms itself 5 s after the start, no new upload is possible until then.",
+  "Последнее обновление откатилось: новая прошивка не запустилась ({0} запуска без подтверждения), метка вернула прежнюю.": "The last update was rolled back: the new firmware did not start ({0} starts without confirmation), the tag brought the previous one back.",
+  "Откат не удался: нужен программатор (Pico).": "The rollback failed: the programmer (Pico) is needed.",
+  "Сейчас в метке: {0}, образ {1}.": "In the tag now: {0}, image {1}.",
+  "размер вне 16..124 КБ": "size outside 16..124 KB",
+  "нет заголовка KNLT: это не образ Telink": "no KNLT header: not a Telink image",
+  "длина в заголовке не совпадает с размером файла": "the length in the header does not match the file size",
+  "в образе нет строки «N437 fw 437-…»: это не прошивка для этой метки": "the image has no \"N437 fw 437-...\" text: not a firmware for this tag",
+  "Файл: {0}, {1} байт, CRC-32 {2}.": "File: {0}, {1} bytes, CRC-32 {2}.",
+  "Файл не подходит: ": "The file does not fit: ",
+  "Загружено и проверено за {0} с: {1}. Можно переключаться.": "Uploaded and verified in {0} s: {1}. You can switch now.",
+  "Переключиться на прошивку {0}? Метка перезапустится. Если новая прошивка не запустится, метка сама вернёт прежнюю после трёх неудачных запусков (около минуты). Если и откат не сработает, нужен программатор.": "Switch to firmware {0}? The tag restarts. If the new firmware does not start, the tag brings the previous one back by itself after three failed starts (about a minute). If the rollback fails too, the programmer is needed.",
+  "Слайд-шоу": "Slideshow",
+  "листать слайды сами": "change slides by itself",
+  "каждые": "every",
+  "минут": "minutes",
+  "часов": "hours",
+  "порядок": "order",
+  "по кругу": "in turn",
+  "случайный": "random",
+  "слайды в показе": "slides in the show",
+  "чистка панели каждые": "clean the panel every",
+  "слайдов (0 = выкл), способ": "slides (0 = off), method",
+  "белый": "white",
+  "чёрный, затем белый": "black, then white",
+  "Следующий слайд сейчас": "Next slide now",
+  "Работает в автономном режиме. Слайд меняется и касанием телефона. Если выпал тот же слайд, что уже на панели, он не перерисовывается. Порядок «случайный» и пропуск перерисовки есть в прошивке 0.9e и новее.": "Works in the standalone mode. A slide also changes when you tap the tag with a phone. If the same slide as the one on the panel comes up, it is not redrawn. The random order and skipping the redraw are in firmware 0.9e and later.",
+  "Отметьте хотя бы один слайд.": "Tick at least one slide.",
+  "заставка при включении и перезагрузке (чёрный фон, BADGE437 PROJECT, версия, прошивка 0.9e)": "splash screen after power-up and restart (black background, BADGE437 PROJECT, the version, firmware 0.9e)",
+  "Метка рисует слайд {0}: прошло {1} с из примерно 30 (два прохода, панель мигает).": "The tag is drawing slide {0}: {1} s of about 30 (two passes, the panel flashes).",
+  "Рисование не удалось.": "Drawing failed.",
+  "Нарисовано.": "Drawn.",
+  "Интервал меньше 5 минут: панель и батарея будут расходоваться быстро. Продолжить?": "An interval under 5 minutes wears the panel and the battery quickly. Continue?",
+  "Первый запуск: пошаговая проверка": "First start: step-by-step check",
+  "Скрыть мастер": "Hide the wizard",
+  "Мастер первого запуска": "First-start wizard",
+  "Подключитесь к метке (кнопка «Подключиться», метка должна быть в окне связи: после включения питания или касания телефоном).": "Connect to the tag (the Connect button, the tag must be in its link window: after power-up or a tap with the phone).",
+  "Проверка прошивки (после подключения).": "Firmware check (after connecting).",
+  "Читаю версию прошивки…": "Reading the firmware version…",
+  "Блок формы сигнала в метке повреждён (контрольная сумма не сходится): метка не сможет рисовать. Картинки загрузить можно, показать нельзя. Нужен ремонт программатором, см. руководство, раздел 8.": "The waveform block in the tag is damaged (checksum mismatch): the tag cannot draw. You can upload pictures but not show them. It needs a repair with the programmer, see the user guide, section 8.",
+  "Прошивка {0}: актуальная.": "Firmware {0}: up to date.",
+  "Прошивка {0}: старше 0.8, обновление по Bluetooth в ней невозможно, перепрошейте программатором (файл firmware/n437_0.9n.bin).": "Firmware {0}: older than 0.8, it cannot be updated over Bluetooth, reflash it with the programmer (file firmware/n437_0.9n.bin).",
+  "Прошивка {0}: есть новее (0.9n). Скачайте firmware/n437_0.9n.bin из репозитория и загрузите в карточке «Обновление прошивки (OTA)».": "Firmware {0}: a newer one exists (0.9n). Download firmware/n437_0.9n.bin from the repository and upload it in the card \"Firmware update over Bluetooth (OTA)\".",
+  "Открыть карточку OTA": "Open the OTA card",
+  "Проверка ориентации (после подключения).": "Orientation check (after connecting).",
+  "Читаю ориентацию…": "Reading the orientation…",
+  "Ориентация: зеркально по горизонтали (как нужно для этой панели).": "Orientation: mirrored horizontally (as this panel needs).",
+  "Ориентация сейчас не «зеркально по горизонтали»: картинка может выйти зеркальной.": "The orientation is not \"mirrored horizontally\": the picture may come out mirrored.",
+  "Поставить «зеркально»": "Set \"mirrored\"",
+  "В метке слайдов: {0}.": "Slides in the tag: {0}.",
+  "Выберите картинку в карточке «Новая картинка», нажмите «Загрузить в метку».": "Choose a picture in the card \"New picture\" and press \"Upload to the tag\".",
+  "Выбрать картинку": "Choose a picture",
+  "Слайд нарисован.": "A slide has been drawn.",
+  "Нарисуйте слайд на панели (около 28 с, панель мигает).": "Draw a slide on the panel (about 28 s, the panel flashes).",
+  "Показать слайд {0}": "Show slide {0}",
+  "Слайд-шоу включено.": "The slideshow is on.",
+  "Слайд-шоу: нужно хотя бы два слайда, можно пропустить, если слайд один.": "Slideshow: you need at least two slides, skip it if you have one.",
+  "Слайд-шоу: включите в карточке «Слайд-шоу» (интервал, порядок, слайды) и нажмите «Применить».": "Slideshow: switch it on in the card \"Slideshow\" (interval, order, slides) and press \"Apply\".",
+  "Открыть карточку слайд-шоу": "Open the slideshow card",
+  "Готово: метка настроена. Мастер можно скрыть.": "Done: the tag is set up. You can hide the wizard.",
+  "Режим работы": "Operating mode",
+  "режим": "mode",
+  "Автономный (по умолчанию, экономит батарею)": "Standalone (default, saves the battery)",
+  "OpenDisplay (всегда на связи)": "OpenDisplay (always connectable)",
+  "связь после касания, с": "link after a tap, s",
+  "после включения питания, с": "after power-up, s",
+  "Автономный: метка спит и включает Bluetooth только на время после касания телефоном и после включения питания. Слайдшоу идёт само. OpenDisplay: Bluetooth включён всегда (Home Assistant, веб-инструмент OpenDisplay), расход выше. При смене режима метка перезагружается. Вернуться можно приложив телефон к метке или переподключив питание.": "Standalone: the tag sleeps and turns Bluetooth on only for a while after a tap of the phone and after power-up. The slideshow runs by itself. OpenDisplay: Bluetooth is always on (Home Assistant, the OpenDisplay web tool), the drain is higher. The tag restarts when the mode changes. To get back in, touch the tag with the phone or reconnect the power.",
+  "Включить режим OpenDisplay? Метка перезагрузится и будет всегда доступна по Bluetooth (расход батареи выше).": "Switch to the OpenDisplay mode? The tag restarts and stays connectable all the time (higher battery drain).",
+  "Включить автономный режим? Метка перезагрузится. Дальше Bluetooth включается только после касания телефоном и на время после включения питания. Эта страница сможет подключиться в эти окна.": "Switch to the standalone mode? The tag restarts. From then on Bluetooth is on only after a tap of the phone and for a while after power-up. This page can connect in those windows.",
+  "Для разработчиков": "For developers",
+  "Статус (02)": "Status (02)",
+  "NFC: поиск (20)": "NFC: scan (20)",
+  "NFC: регистры (26)": "NFC: registers (26)",
+  "NFC: 60 с слушать (27)": "NFC: listen 60 s (27)",
+  "NFC: память (2C)": "NFC: memory (2C)",
+  "NFC: обновить запись (2D)": "NFC: rewrite the text record (2D)",
+  "Тест в слот 0 (46 00)": "Test picture to slot 0 (46 00)",
+  "команда (hex, по две цифры на байт)": "command (hex, two digits per byte)",
+  "Отправить": "Send",
+  "Слоты: 40 список, 41 ss стереть (FF = все), 45 ss показать, 46 ss тест, 47 ss проверить, 4D mode slot [lut] настройки. Полный список: docs/PROTOCOL.md.": "Slots: 40 list, 41 ss erase (FF = all), 45 ss show, 46 ss test, 47 ss verify, 4D mode slot [lut] settings. The full list is in docs/PROTOCOL.md.",
+  "Установить как приложение": "Install as an app",
+  "Журнал": "Log",
+  "Очистить": "Clear",
+  "Копировать": "Copy",
+  "Сохранить в файл": "Save to a file",
+  "нужно чётное число hex-цифр": "an even number of hex digits is needed",
+  "не больше 20 байт": "at most 20 bytes",
+  "Web Bluetooth недоступен в этом браузере": "Web Bluetooth is not available in this browser",
+  "[связь потеряна]": "[link lost]",
+  "[подключено к ": "[connected to ",
+  "ошибка: ": "error: ",
+  "нет соединения": "not connected",
+  "ошибка отправки: ": "send error: ",
+  "Прошивка метки ({0}) старше 0.5: слоты фиксированные и сжатие не поддерживается. Загрузка будет отключена, обновите прошивку.": "The tag firmware ({0}) is older than 0.5: fixed slots, no compression. Uploading is disabled, update the firmware.",
+  "цвета": "colours",
+  "4 цвета (белый, чёрный, красный, жёлтый)": "4 colours (white, black, red, yellow)",
+  "8 цветов (прошивка 0.9d)": "8 colours (firmware 0.9d)",
+  "8 цветов, без сжатия": "8 colours, uncompressed",
+  "8 цветов, LZ": "8 colours, LZ",
+  "8 цветов, LZ + строки": "8 colours, LZ + lines",
+  "К загрузке: {0}, {1} КБ из {5} КБ ({2} %), займёт {3} из {4} секторов.": "To upload: {0}, {1} KB of {5} KB ({2} %), takes {3} of {4} sectors.",
+  "без сжатия": "uncompressed",
+  "LZ": "LZ",
+  "LZ + строки": "LZ + lines",
+  " КБ": " KB",
+  "показать": "show",
+  "проверить": "verify",
+  "стереть": "erase",
+  "Демо-тур": "Demo tour",
+  "Метка сама, без телефона, показывает отмеченные ниже элементы. Слайд должен уже лежать в памяти метки (см. таблицу выше).": "The tag shows the stages checked below on its own, no phone needed. The slide must already be stored on the tag (see the table above).",
+  "Связь по Bluetooth разрывается сразу при запуске и сама не восстанавливается на всё время тура. Подключитесь снова вручную (кнопка «Подключиться снова»), когда метка закончит.": "The Bluetooth link drops the moment you start this and does not come back on its own for the whole tour. Reconnect by hand (the \"Reconnect\" button) once the tag is done.",
+  "отсчёт": "countdown",
+  "экран DEMO": "DEMO screen",
+  "тест-таблица": "test card",
+  "узор B": "pattern B",
+  "узор C": "pattern C",
+  "узор F": "pattern F",
+  "слайд": "slide",
+  "информация о железе": "hardware info",
+  "заставка": "splash",
+  "слот": "slot",
+  "Запустить демо": "Start demo",
+  "Запустить демо-тур (слайд {0}): {1}? Метка сразу отключится и будет работать сама несколько минут, затем вернётся к тому, что показывала раньше. Связь сама не восстановится. Подключитесь снова вручную (кнопка «Подключиться снова»), когда закончит.": "Start the demo tour (slide {0}): {1}? The tag disconnects at once and runs on its own for a few minutes, then returns to whatever it showed before. The link does not come back by itself. Reconnect by hand (the \"Reconnect\" button) once it is done.",
+  "Запустить демо-тур: {0}? Метка сразу отключится и будет работать сама несколько минут, затем вернётся к тому, что показывала раньше. Связь сама не восстановится. Подключитесь снова вручную (кнопка «Подключиться снова»), когда закончит.": "Start the demo tour: {0}? The tag disconnects at once and runs on its own for a few minutes, then returns to whatever it showed before. The link does not come back by itself. Reconnect by hand (the \"Reconnect\" button) once it is done.",
+  "Демо-тур запущен (слайд {0}): {1}. Метка отключается.": "Demo tour started (slide {0}): {1}. The tag is disconnecting.",
+  "Демо-тур запущен: {0}. Метка отключается.": "Demo tour started: {0}. The tag is disconnecting.",
+  "занято слотов: {0} из {1}, свободно секторов: {2} из {3} (наибольший кусок {4})": "slots used: {0} of {1}, free sectors: {2} of {3} (largest run {4})",
+  " (занят, будет заменён)": " (used, will be replaced)",
+  "нет ответа от метки": "no answer from the tag",
+  "Метка готовит место…": "The tag is preparing space…",
+  "загрузка: чанк {0} Б, окно {1}, {2}": "upload: chunk {0} B, window {1}, {2}",
+  "без подтверждения": "without acknowledgement",
+  "с подтверждением": "with acknowledgement",
+  "прервано": "aborted",
+  "неверное подтверждение: ": "wrong acknowledgement: ",
+  "{0} из {1} КБ, {2} КБ/с": "{0} of {1} KB, {2} KB/s",
+  "Загружено за {0} с. {1}. Теперь можно нажать «показать» в списке слотов.": "Uploaded in {0} s. {1}. Now press “show” in the slot list.",
+  "загрузка не удалась: ": "upload failed: ",
+  "Не удалось: ": "Failed: ",
+  "не удалось прочитать картинку": "could not read the picture",
+  "лог скопирован": "log copied",
+  "не удалось скопировать: ": "could not copy: "
+};
+let lang = "ru";
+try{ lang = localStorage.getItem("lang") || ((navigator.language || "").slice(0, 2) === "ru" || (navigator.language || "").slice(0, 2) === "be" ? "ru" : "en"); }catch(e){}
+function T(s, ...a){
+  let r = (lang === "en" && EN[s] !== undefined) ? EN[s] : s;
+  a.forEach((v, i) => { r = r.split("{" + i + "}").join(String(v)); });
+  return r;
+}
+const i18nNodes = [];
+function i18nInit(){
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n; n = w.nextNode()){
+    const k = n.data.trim();
+    if (k && EN[k] !== undefined) i18nNodes.push([n, n.data, k]);
+  }
+  const t = document.querySelector("title");
+  if (t) i18nNodes.push([t.firstChild, t.firstChild.data, t.firstChild.data.trim()]);
+}
+function i18nApply(){
+  document.documentElement.lang = lang;
+  for (const [n, orig, k] of i18nNodes) if (n.isConnected) n.data = lang === "en" ? orig.replace(k, EN[k]) : orig;
+}
+
+/* ================= Bluetooth, log, slots ================= */
+const SVC = 0x2446, CHR = 0x2446;
+const $ = id => document.getElementById(id);
+const logEl = $("log");
+let dev = null, chr = null, buf = "", plain = "";
+let otaImg = null, otaStaged = null, curImg = null, curTr = null, curTn = 0;
+let frame = null, packed = null, upAbort = false, upBusy = false, slots = [], slotTmp = [], fwInfo = null, odCfg = null, fwOk = true;
+const upq = []; let upw = null;
+
+function ts(){ const d = new Date(); return d.toTimeString().slice(0, 8) + "." + String(d.getMilliseconds()).padStart(3, "0"); }
+function add(text, cls){
+  const line = ts() + "  " + text;
+  plain += line + "\n";
+  const s = document.createElement("div");
+  if (cls) s.className = cls;
+  s.textContent = line;
+  const stick = logEl.scrollTop + logEl.clientHeight >= logEl.scrollHeight - 30;
+  logEl.appendChild(s);
+  if (stick) logEl.scrollTop = logEl.scrollHeight;
+}
+const connected = () => !!(chr && dev && dev.gatt && dev.gatt.connected);
+let stKey = "не подключено", stExtra = "";
+function setState(on, key, extra){
+  stKey = key; stExtra = extra || "";
+  $("st").textContent = T(stKey) + stExtra;
+  $("bConn").disabled = on;
+  $("bDisc").disabled = !on;
+  $("bRe").disabled = on || !dev;
+  if (typeof renderFwNew === "function") renderFwNew();
+  document.querySelectorAll(".nc,[data-c]").forEach(b => b.disabled = !on);
+  refreshUp();
+  if (typeof renderOta === "function") renderOta();
+  if (typeof renderDemo === "function") renderDemo();
+  if (window.__wizOn) renderWiz();
+}
+setState(false, "не подключено");
+
+const hx = a => Array.from(a).map(b => b.toString(16).padStart(2, "0")).join(" ");
+const h2 = n => (n & 255).toString(16).padStart(2, "0");
+const le32 = v => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
+function parseHex(s){
+  const t = s.replace(/[^0-9a-fA-F]/g, "");
+  if (!t.length || t.length % 2) throw new Error(T("нужно чётное число hex-цифр"));
+  const out = [];
+  for (let i = 0; i < t.length; i += 2) out.push(parseInt(t.substr(i, 2), 16));
+  if (out.length > 20) throw new Error(T("не больше 20 байт"));
+  return Uint8Array.from(out);
+}
+
+function onNotify(ev){
+  const v = ev.target.value;
+  const bytes = new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+  if (!buf.length && bytes.length >= 2 && (bytes[0] === 0x00 || bytes[0] === 0xFF)) return;
+  for (const b of bytes){
+    if (b === 10){ if (buf.length){ add(buf); lineHook(buf); } buf = ""; }
+    else if (b === 13) {}
+    else if (b >= 32 && b < 127) buf += String.fromCharCode(b);
+    else buf += "\\x" + b.toString(16).padStart(2, "0");
+  }
+}
+
+async function connect(){
+  if (!navigator.bluetooth){ add(T("Web Bluetooth недоступен в этом браузере"), "sys"); return; }
+  try{
+    const all = $("showAll").checked;
+    dev = await navigator.bluetooth.requestDevice(all ? {acceptAllDevices: true, optionalServices: [SVC]} : {filters: [{namePrefix: "OD"}], optionalServices: [SVC]});
+    dev.addEventListener("gattserverdisconnected", () => {
+      if (buf.length){ add(buf); buf = ""; }
+      add(T("[связь потеряна]"), "sys");
+      setState(false, "не подключено");
+      if (demoPending){ demoPending = false; winEnd = 0; }
+      else winEnd = Date.now() + curWt * 1000;
+      if (reWanted){ reWanted = 0; winEnd = 0; autoRe(); }
+    });
+    await link();
+  }catch(e){
+    add(T("ошибка: ") + e.message, "sys");
+    setState(false, "не подключено");
+  }
+}
+let lastMode = "0", reWanted = 0, demoPending = false, winEnd = 0, idleEnd = 0, curWt = 60;
+const waitMs = ms => new Promise(r => setTimeout(r, ms));
+async function reconnect(){
+  if (!dev || connected()) return;
+  try{ await link(); }
+  catch(e){ add(T("Не удалось подключиться снова: метка, вероятно, уснула. Коснитесь её телефоном или отключите и включите питание, затем нажмите «Подключиться снова»."), "sys"); setState(false, "не подключено"); }
+}
+async function autoRe(){
+  for (let i = 0; i < 4; i++){
+    await waitMs(3000);
+    if (connected()) return;
+    add(T("подключаюсь снова…"), "sys");
+    try{ await link(); return; }catch(e){}
+  }
+  add(T("Не удалось подключиться снова: метка, вероятно, уснула. Коснитесь её телефоном или отключите и включите питание, затем нажмите «Подключиться снова»."), "sys");
+  setState(false, "не подключено");
+}
+async function link(){
+  setState(false, "подключение…");
+  const srv = await dev.gatt.connect();
+  const svc = await srv.getPrimaryService(SVC);
+  chr = await svc.getCharacteristic(CHR);
+  chr.addEventListener("characteristicvaluechanged", onNotify);
+  await c
