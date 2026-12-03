@@ -107,13 +107,14 @@ details.card[open]>summary{margin-bottom:8px}
     <label><input type="checkbox" id="demoTitle"> экран DEMO</label>
     <label><input type="checkbox" id="demoTestcard"> тест-таблица (УЭИТ)</label>
     <label><input type="checkbox" id="demoPatternA"> узор A (лучи)</label>
-    <label><input type="checkbox" id="demoPatternB"> узор B (Трюше)</label>
     <label><input type="checkbox" id="demoPatternC"> узор C (сетка Германа)</label>
+    <label><input type="checkbox" id="demoSpiral"> спираль</label>
     <label><input type="checkbox" id="demoPatternF"> узор F (муар)</label>
     <label><input type="checkbox" id="demoPatternG"> узор G (кубы)</label>
     <label><input type="checkbox" id="demoPatternH"> узор H (волны)</label>
     <label><input type="checkbox" id="demoSlide"> слайд</label>
     <label><input type="checkbox" id="demoHwInfo" checked> информация о железе</label>
+    <label><input type="checkbox" id="demoRipples"> двойные круги</label>
   </div>
   <div class="row"><label>слот</label><select id="demoSlot" class="nc" disabled></select>
     <button class="nc" id="bDemo" disabled>Запустить демо</button></div>
@@ -546,8 +547,8 @@ const EN = {
   "Читаю версию прошивки…": "Reading the firmware version…",
   "Блок формы сигнала в метке повреждён (контрольная сумма не сходится): метка не сможет рисовать. Картинки загрузить можно, показать нельзя. Нужен ремонт программатором, см. руководство, раздел 8.": "The waveform block in the tag is damaged (checksum mismatch): the tag cannot draw. You can upload pictures but not show them. It needs a repair with the programmer, see the user guide, section 8.",
   "Прошивка {0}: актуальная.": "Firmware {0}: up to date.",
-  "Прошивка {0}: старше 0.8, обновление по Bluetooth в ней невозможно, перепрошейте программатором (файл firmware/n437_0.9n.bin).": "Firmware {0}: older than 0.8, it cannot be updated over Bluetooth, reflash it with the programmer (file firmware/n437_0.9n.bin).",
-  "Прошивка {0}: есть новее (0.9n). Скачайте firmware/n437_0.9n.bin из репозитория и загрузите в карточке «Обновление прошивки (OTA)».": "Firmware {0}: a newer one exists (0.9n). Download firmware/n437_0.9n.bin from the repository and upload it in the card \"Firmware update over Bluetooth (OTA)\".",
+  "Прошивка {0}: старше 0.8, обновление по Bluetooth в ней невозможно, перепрошейте программатором (файл firmware/n437_0.9o.bin).": "Firmware {0}: older than 0.8, it cannot be updated over Bluetooth, reflash it with the programmer (file firmware/n437_0.9o.bin).",
+  "Прошивка {0}: есть новее (0.9o). Скачайте firmware/n437_0.9o.bin из репозитория и загрузите в карточке «Обновление прошивки (OTA)».": "Firmware {0}: a newer one exists (0.9o). Download firmware/n437_0.9o.bin from the repository and upload it in the card \"Firmware update over Bluetooth (OTA)\".",
   "Открыть карточку OTA": "Open the OTA card",
   "Проверка ориентации (после подключения).": "Orientation check (after connecting).",
   "Читаю ориентацию…": "Reading the orientation…",
@@ -620,13 +621,14 @@ const EN = {
   "экран DEMO": "DEMO screen",
   "тест-таблица (УЭИТ)": "test card (UEIT)",
   "узор A (лучи)": "pattern A (radial burst)",
-  "узор B (Трюше)": "pattern B (Truchet)",
   "узор C (сетка Германа)": "pattern C (Hermann grid)",
+  "спираль": "spiral",
   "узор F (муар)": "pattern F (moire)",
   "узор G (кубы)": "pattern G (cubes)",
   "узор H (волны)": "pattern H (waves)",
   "слайд": "slide",
   "информация о железе": "hardware info",
+  "двойные круги": "dual ripples",
   "заставка": "splash",
   "слот": "slot",
   "Запустить демо": "Start demo",
@@ -913,25 +915,26 @@ const DEMO_STAGES = [
   ["demoTitle", 0x02, "экран DEMO"],
   ["demoTestcard", 0x20, "тест-таблица (УЭИТ)"],
   ["demoPatternA", 0x200, "узор A (лучи)"],
-  ["demoPatternB", 0x40, "узор B (Трюше)"],
   ["demoPatternC", 0x80, "узор C (сетка Германа)"],
+  ["demoSpiral", 0x40, "спираль"],
   ["demoPatternF", 0x100, "узор F (муар)"],
   ["demoPatternG", 0x400, "узор G (кубы)"],
   ["demoPatternH", 0x800, "узор H (волны)"],
   ["demoSlide", 0x04, "слайд"],
   ["demoHwInfo", 0x08, "информация о железе"],
+  ["demoRipples", 0x1000, "двойные круги"],
 ];
 const demoMask = () => DEMO_STAGES.reduce((m, [id, bit]) => $(id).checked ? m | bit : m, 0);
 const demoNames = () => DEMO_STAGES.filter(([id]) => $(id).checked).map(([, , lbl]) => T(lbl)).join(", ");
 function renderDemo(){
-  const on = connected(), v = fwNum(), is09m = (v < 0 || v >= 103), is09n = (v < 0 || v >= 104);
-  ["demoTestcard", "demoPatternB", "demoPatternC", "demoPatternF"].forEach(id => {
+  const on = connected(), v = fwNum(), is09m = (v < 0 || v >= 103), is09o = (v < 0 || v >= 105);
+  ["demoTestcard", "demoPatternC", "demoPatternF"].forEach(id => {
     $(id).disabled = !on || !is09m;
     if (!is09m) $(id).checked = false;
   });
-  ["demoPatternA", "demoPatternG", "demoPatternH"].forEach(id => {
-    $(id).disabled = !on || !is09n;
-    if (!is09n) $(id).checked = false;
+  ["demoPatternA", "demoSpiral", "demoPatternG", "demoPatternH", "demoRipples"].forEach(id => {
+    $(id).disabled = !on || !is09o;
+    if (!is09o) $(id).checked = false;
   });
   const needSlide = $("demoSlide").checked;
   $("demoSlot").disabled = !on || !needSlide || !slots.length;
@@ -1214,7 +1217,7 @@ $("bName").onclick = () => {
 $("mSplash").onchange = () => send(Uint8Array.from([0x4F, 9, $("mSplash").checked ? 1 : 0]));
 
 /* ================= first-start wizard ================= */
-const WIZ_CUR = 104;		/* 0.9n */
+const WIZ_CUR = 105;		/* 0.9o */
 let fwLatest = null;
 function verNum(v){ const m = /^437-(\d+)\.(\d+)([a-z]?)/.exec(v || ""); return m ? +m[1] * 1000 + +m[2] * 10 + (m[3] ? m[3].charCodeAt(0) - 96 : 0) : -1; }
 function renderFwNew(){
@@ -1251,8 +1254,8 @@ function renderWiz(){
   const steps = [
     {ok: on, txt: T("Подключитесь к метке (кнопка «Подключиться», метка должна быть в окне связи: после включения питания или касания телефоном)."), btn: on ? null : [T("Подключиться"), () => $("bConn").click()]},
     {ok: on && v >= WIZ_CUR, wait: on && v < 0, txt: !on ? T("Проверка прошивки (после подключения).") : v < 0 ? T("Читаю версию прошивки…") : v >= WIZ_CUR ? T("Прошивка {0}: актуальная.", fwInfo.ver)
-        : v < 80 ? T("Прошивка {0}: старше 0.8, обновление по Bluetooth в ней невозможно, перепрошейте программатором (файл firmware/n437_0.9n.bin).", fwInfo.ver)
-        : T("Прошивка {0}: есть новее (0.9n). Скачайте firmware/n437_0.9n.bin из репозитория и загрузите в карточке «Обновление прошивки (OTA)».", fwInfo.ver),
+        : v < 80 ? T("Прошивка {0}: старше 0.8, обновление по Bluetooth в ней невозможно, перепрошейте программатором (файл firmware/n437_0.9o.bin).", fwInfo.ver)
+        : T("Прошивка {0}: есть новее (0.9o). Скачайте firmware/n437_0.9o.bin из репозитория и загрузите в карточке «Обновление прошивки (OTA)».", fwInfo.ver),
      btn: (on && v >= 80 && v < WIZ_CUR) ? (fwLatest ? [T("Обновить"), () => $("bFwNew").click()] : [T("Открыть карточку OTA"), () => goTo("otaCard")]) : null},
     {ok: on && !!mirrored, wait: on && !odCfg, txt: !on ? T("Проверка ориентации (после подключения).") : !odCfg ? T("Читаю ориентацию…") : mirrored ? T("Ориентация: зеркально по горизонтали (как нужно для этой панели).") : T("Ориентация сейчас не «зеркально по горизонтали»: картинка может выйти зеркальной."),
      btn: (on && odCfg && !mirrored) ? [T("Поставить «зеркально»"), () => { send(Uint8Array.from([0x4D, 2, odCfg.slot, parseInt(odCfg.lut, 16) & 255])); setTimeout(() => send("4D"), 400); }] : null},
